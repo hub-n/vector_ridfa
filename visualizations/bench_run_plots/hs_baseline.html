@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hyperscan baseline vs parallel RI-DFA</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:16px;background:#f5f5f5;color:#212121}
+  h2{margin:0 0 4px}
+  h3{margin:18px 0 8px;font-size:14px;color:#333}
+  .subtitle{color:#555;margin:0 0 4px;font-size:13px}
+  .machine{color:#777;margin:0 0 14px;font-size:11px;font-family:monospace}
+  code{background:#eee;padding:1px 4px;border-radius:3px;font-size:12px}
+
+  .tab-bar{display:flex;gap:0;margin-bottom:-1px;border-bottom:1px solid #ccc;flex-wrap:wrap}
+  .tab-btn{padding:8px 22px;cursor:pointer;border:1px solid transparent;
+           border-bottom:none;border-radius:4px 4px 0 0;background:#e8e8e8;
+           font-size:13px;font-weight:500;color:#555;transition:background .15s}
+  .tab-btn:hover{background:#f0f0f0}
+  .tab-btn.active{background:white;border-color:#ccc;color:#000;font-weight:600}
+  .tab-panel{display:none;border:1px solid #ccc;border-radius:0 4px 4px 4px;
+             background:white;padding:14px}
+  .tab-panel.active{display:block}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;
+          padding:8px 12px;background:#fafafa;border:1px solid #e0e0e0;
+          border-radius:4px;font-size:12px}
+  .leg-item{display:flex;align-items:center;gap:5px}
+  .leg-line{display:inline-block;width:28px;height:3px;border-radius:2px}
+  .leg-line.dashed{background:none !important;
+    border-bottom:2px dashed currentColor;height:0;margin-top:3px}
+
+  .chart-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart-wrap{background:white;border:1px solid #e0e0e0;border-radius:4px;
+              padding:8px;position:relative}
+  .chart-wide{max-width:640px}
+  .ok{color:#1b5e20} .bad{color:#b71c1c}
+</style>
+</head>
+<body>
+
+<h2>Serial Hyperscan-class baseline vs parallel RI-DFA</h2>
+<p class="subtitle">
+  Hyperscan (Vectorscan fork): 1 thread, block mode, unanchored <code>R</code> with DOTALL
+  &nbsp;·&nbsp; RI-DFA: <code>.*(R).*</code> recognition, thread sweep, vector reach kernel
+  &nbsp;·&nbsp; ratio = time HS full-sweep / time RI-DFA (&gt;1 = RI-DFA faster)
+  &nbsp;·&nbsp; <span id="correct"></span>
+</p>
+<p class="machine">&#x1F4BB; Intel(R) Xeon(R) Gold 6418H · 48 cores / 48 hw threads · 125 GB RAM · Linux 5.15.0-181-generic</p>
+
+<div class="tab-bar" id="tab-bar"></div>
+<div id="panels"></div>
+
+<script>
+const DATA = [
+ {
+  "name": "anmlzoo_poweren",
+  "ok": true,
+  "accept": false,
+  "threads": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "hs_full": 0.0498776,
+  "hs_first": 0.046577,
+  "ridfa_e2e": [
+   2.13148,
+   5.32174,
+   2.99638,
+   1.95208,
+   1.47185,
+   2.04915,
+   2.82135
+  ],
+  "ratio": [
+   0.0234005,
+   0.00937243,
+   0.016646,
+   0.0255509,
+   0.0338878,
+   0.0243407,
+   0.0176786
+  ]
+ },
+ {
+  "name": "anmlzoo_protomata",
+  "ok": true,
+  "accept": false,
+  "threads": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "hs_full": 0.0515724,
+  "hs_first": 0.0466176,
+  "ridfa_e2e": [
+   2.08643,
+   6.03675,
+   3.37845,
+   2.14121,
+   1.59812,
+   2.34939,
+   2.49894
+  ],
+  "ratio": [
+   0.0247181,
+   0.00854307,
+   0.0152651,
+   0.0240857,
+   0.0322707,
+   0.0219514,
+   0.0206377
+  ]
+ },
+ {
+  "name": "azoo_jquery",
+  "ok": true,
+  "accept": false,
+  "threads": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "hs_full": 0.0565124,
+  "hs_first": 0.0475566,
+  "ridfa_e2e": [
+   2.10628,
+   5.31024,
+   2.9968,
+   2.05245,
+   1.49856,
+   1.85653,
+   2.45314
+  ],
+  "ratio": [
+   0.0268305,
+   0.0106421,
+   0.0188576,
+   0.0275342,
+   0.037711,
+   0.0304397,
+   0.0230368
+  ]
+ },
+ {
+  "name": "azoo_filemagic",
+  "ok": true,
+  "accept": true,
+  "threads": [
+   1,
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "hs_full": 0.137161,
+  "hs_first": 0.0005778,
+  "ridfa_e2e": [
+   2.08677,
+   5.12749,
+   2.91345,
+   1.85932,
+   1.66996,
+   2.01134,
+   2.90468
+  ],
+  "ratio": [
+   0.0657286,
+   0.0267501,
+   0.0470784,
+   0.0737693,
+   0.0821339,
+   0.0681938,
+   0.0472206
+  ]
+ }
+];
+
+const BASELINE = {label:'baseline', borderColor:'#9E9E9E', borderWidth:1,
+                  borderDash:[4,4], pointRadius:0, fill:false};
+
+function ds(label, color, data, dashed) {
+  return {label, data, borderColor:color, backgroundColor:color, borderWidth:2,
+          borderDash: dashed ? [6,3] : [], pointRadius:3, pointHoverRadius:5,
+          fill:false, tension:0.1};
+}
+
+/* Flat reference line (the single-threaded Hyperscan timings, constant across
+   the thread sweep) — dashed, no points. */
+function refLine(label, color, value, n) {
+  return {label, data: Array(n).fill(value), borderColor:color,
+          backgroundColor:color, borderWidth:2, borderDash:[6,3],
+          pointRadius:0, fill:false};
+}
+
+function lineChart(canvas, labels, datasets, title, yTitle) {
+  new Chart(canvas, {
+    type:'line',
+    data:{labels, datasets},
+    options:{
+      animation:false, responsive:true,
+      plugins:{ title:{display:true, text:title, font:{size:13, weight:'bold'}},
+                legend:{display:false} },
+      scales:{ x:{title:{display:true, text:'threads'}, ticks:{font:{size:11}}},
+               y:{title:{display:true, text:yTitle}, ticks:{font:{size:11}}, beginAtZero:true} },
+    },
+  });
+}
+
+function addChart(grid, id, wide) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap' + (wide ? ' chart-wide' : '');
+  const c = document.createElement('canvas');
+  c.id = id;
+  wrap.appendChild(c);
+  grid.appendChild(wrap);
+  return c;
+}
+
+function grid(parent) {
+  const g = document.createElement('div');
+  g.className = 'chart-grid';
+  parent.appendChild(g);
+  return g;
+}
+
+function h3(parent, text) {
+  const h = document.createElement('h3');
+  h.textContent = text;
+  parent.appendChild(h);
+}
+
+/* Explicit legend chip row, placed above each chart section (matching the
+   ANMLZoo / AutomataZoo reports). Items are [color, label] or [color, label, dashed]. */
+function legend(parent, items) {
+  const div = document.createElement('div');
+  div.className = 'legend';
+  div.innerHTML = items.map(function(it) {
+    const color = it[0], label = it[1], dashed = it[2];
+    if (!color) return '<span class="leg-item">' + label + '</span>';
+    const style = dashed ? 'color:' + color : 'background:' + color;
+    return '<span class="leg-item"><span class="leg-line' + (dashed ? ' dashed' : '') +
+           '" style="' + style + '"></span> ' + label + '</span>';
+  }).join('');
+  parent.appendChild(div);
+}
+
+const bar    = document.getElementById('tab-bar');
+const panels = document.getElementById('panels');
+
+function addTab(id, label, active) {
+  const btn = document.createElement('div');
+  btn.className = 'tab-btn' + (active ? ' active' : '');
+  btn.textContent = label;
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+  };
+  bar.appendChild(btn);
+  const panel = document.createElement('div');
+  panel.id = id;
+  panel.className = 'tab-panel' + (active ? ' active' : '');
+  panels.appendChild(panel);
+  return panel;
+}
+
+const allOk = DATA.every(b => b.ok);
+const corr = document.getElementById('correct');
+corr.className = allOk ? 'ok' : 'bad';
+corr.textContent = allOk ? 'hyperscan ≡ RI-DFA accept/reject: all MATCH'
+                         : 'hyperscan vs RI-DFA accept/reject: MISMATCH!';
+
+/* ── Overview tab: crossover ratio, one chart per benchmark ── */
+const ov = addTab('ov', 'Overview', true);
+h3(ov, 'Crossover ratio (time HS full-sweep / time RI-DFA) — one chart per benchmark');
+legend(ov, [['#1565C0','RI-DFA vs Hyperscan full-sweep (>1 = RI-DFA faster)'],
+            ['#9E9E9E','baseline (ratio = 1: RI-DFA catches the serial baseline)']]);
+const ovGrid = grid(ov);
+DATA.forEach(function(b, i) {
+  const datasets = [
+    ds('RI-DFA vs HS', '#1565C0', b.ratio),
+    {...BASELINE, data: b.threads.map(() => 1)},
+  ];
+  lineChart(addChart(ovGrid, 'ov-' + i), b.threads, datasets, b.name, 'HS / RI-DFA');
+});
+
+/* ── One tab per benchmark: absolute time + crossover, legend beneath each ── */
+DATA.forEach(function(b, i) {
+  const p = addTab('b' + i, b.name, false);
+
+  const info = document.createElement('p');
+  info.className = 'subtitle';
+  info.innerHTML =
+    (b.ok ? '<span class="ok">hyperscan ≡ RI-DFA MATCH</span>'
+          : '<span class="bad">MISMATCH!</span>') +
+    ' &nbsp;·&nbsp; accept = ' + (b.accept ? 'yes' : 'no') +
+    ' &nbsp;·&nbsp; HS full-sweep ' + b.hs_full.toFixed(3) + ' ms' +
+    ' &nbsp;·&nbsp; HS first-match ' + b.hs_first.toFixed(3) + ' ms';
+  p.appendChild(info);
+
+  /* absolute time: RI-DFA sweep (solid) vs the flat 1-thread HS references */
+  h3(p, 'Absolute time [ms] — RI-DFA end-to-end (thread sweep) vs Hyperscan (1 thread, flat)');
+  legend(p, [['#1565C0','RI-DFA end-to-end'],
+             ['#E65100','Hyperscan full-sweep (1 thread)', true],
+             ['#F9A825','Hyperscan first-match (1 thread)', true]]);
+  const tg = grid(p);
+  lineChart(addChart(tg, 'ms-' + i, true), b.threads, [
+    ds('RI-DFA e2e', '#1565C0', b.ridfa_e2e),
+    refLine('HS full-sweep',  '#E65100', b.hs_full,  b.threads.length),
+    refLine('HS first-match', '#F9A825', b.hs_first, b.threads.length),
+  ], b.name, 'time [ms]');
+
+  /* crossover: HS full-sweep / RI-DFA */
+  h3(p, 'Crossover ratio (time HS full-sweep / time RI-DFA)');
+  legend(p, [['#1565C0','RI-DFA vs Hyperscan full-sweep'],
+             ['#9E9E9E','baseline (ratio = 1)']]);
+  const sg = grid(p);
+  lineChart(addChart(sg, 'spd-' + i, true), b.threads, [
+    ds('RI-DFA vs HS', '#1565C0', b.ratio),
+    {...BASELINE, data: b.threads.map(() => 1)},
+  ], b.name, 'HS / RI-DFA');
+});
+</script>
+
+</body>
+</html>

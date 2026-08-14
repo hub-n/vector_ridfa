@@ -1,0 +1,51 @@
+/*
+java -cp ..;..\.. lbj.Parse vtf.bnf /d=con: /p="
+*/
+
+GRAMMAR {<file>}
+<file> ::=
+      { {<eol>}* <section> }* {<eol>}*
+<section> ::=
+      "@" <string> <eol> { {<eol>}* <line> }*
+<line> ::=
+      <line meat> <eol>
+<line meat> ::=
+      <token list> | <meta line>
+<token list> ::=
+      { <tok> }*
+<meta line> ::=
+      "%" <string> <token list>
+<tok> ::=
+      <string>
+    | <quoted string>
+    | "(" | ")"
+
+<delimiter> ::=
+      <white space>
+<white space> ::=
+      { <space tab> }+
+<space tab> ::=
+      { " " | "\t" }
+<eol> ::=
+      [ "#" { <line char> }* ] <lineterminator>
+<line char> ::=
+      <print char> | "\t"
+<print char> ::=
+      " " | .. | "~"
+<lineterminator> ::=
+      "\r" [ "\n" ]
+    | "\n"
+
+<string> ::=
+      { <string char> }+
+<string char> ::=
+      <print char> - {<space tab> | <special char> }
+<special char> ::=
+      "\"" | "(" | ")" | "#" | "%" | "@" | "\\"
+
+<quoted string> ::=
+      "\"" { { <line char> - "\"" } | { "\\"  "\"" } }* "\""
+
+LEXIS <token>(lex,point) | <delimiter>(ignore) | <eol> | TERMINALS(-lex,-point)
+  <token> == <string> | <quoted string>
+END

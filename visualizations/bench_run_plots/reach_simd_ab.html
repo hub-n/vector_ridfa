@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RI-DFA reach phase — SIMD vs scalar A/B</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:16px;background:#f5f5f5;color:#212121}
+  h2{margin:0 0 4px}
+  h3{margin:18px 0 8px;font-size:14px;color:#333}
+  .subtitle{color:#555;margin:0 0 4px;font-size:13px}
+  .machine{color:#777;margin:0 0 14px;font-size:11px;font-family:monospace}
+  code{background:#eee;padding:1px 4px;border-radius:3px;font-size:12px}
+
+  .tab-bar{display:flex;gap:0;margin-bottom:-1px;border-bottom:1px solid #ccc;flex-wrap:wrap}
+  .tab-btn{padding:8px 22px;cursor:pointer;border:1px solid transparent;
+           border-bottom:none;border-radius:4px 4px 0 0;background:#e8e8e8;
+           font-size:13px;font-weight:500;color:#555;transition:background .15s}
+  .tab-btn:hover{background:#f0f0f0}
+  .tab-btn.active{background:white;border-color:#ccc;color:#000;font-weight:600}
+  .tab-panel{display:none;border:1px solid #ccc;border-radius:0 4px 4px 4px;
+             background:white;padding:14px}
+  .tab-panel.active{display:block}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;
+          padding:8px 12px;background:#fafafa;border:1px solid #e0e0e0;
+          border-radius:4px;font-size:12px}
+  .leg-item{display:flex;align-items:center;gap:5px}
+  .leg-line{display:inline-block;width:28px;height:3px;border-radius:2px}
+  .leg-line.dashed{background:none !important;
+    border-bottom:2px dashed currentColor;height:0;margin-top:3px}
+
+  .chart-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart-wrap{background:white;border:1px solid #e0e0e0;border-radius:4px;
+              padding:8px;position:relative}
+  .chart-wide{max-width:640px}
+  .ok{color:#1b5e20} .bad{color:#b71c1c}
+</style>
+</head>
+<body>
+
+<h2>RI-DFA reach phase — scalar vs AVX-512 SIMD A/B</h2>
+<p class="subtitle">
+  Reach-only isolates the gather kernel from thread-spawn/join overhead
+  &nbsp;·&nbsp; every regex wrapped as <code>.*(R).*</code>
+  &nbsp;·&nbsp; speedup = time scalar / time SIMD &nbsp;·&nbsp; threads swept per chart
+  &nbsp;·&nbsp; <span id="correct"></span>
+</p>
+<p class="machine">&#x1F4BB; Intel(R) Xeon(R) Gold 6418H · 48 cores / 48 hw threads · 125 GB RAM · Linux 5.15.0-181-generic</p>
+
+<div class="tab-bar" id="tab-bar"></div>
+<div id="panels"></div>
+
+<script>
+const DATA = [
+ {
+  "name": "anmlzoo_poweren",
+  "ok": true,
+  "threads": [
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "e2e_scalar": [
+   3.08262,
+   2.10267,
+   1.494,
+   1.47845,
+   1.99976,
+   2.60335
+  ],
+  "e2e_simd": [
+   5.31878,
+   3.02778,
+   1.99221,
+   1.56496,
+   1.92988,
+   2.47865
+  ],
+  "reach_scalar": [
+   3.20971,
+   4.04944,
+   4.72585,
+   4.87584,
+   5.05747,
+   5.18791
+  ],
+  "reach_simd": [
+   5.47786,
+   7.6001,
+   8.61012,
+   8.96763,
+   9.24672,
+   9.37799
+  ],
+  "e2e_spd": [
+   0.579572,
+   0.694457,
+   0.74992,
+   0.944719,
+   1.03621,
+   1.05031
+  ],
+  "reach_spd": [
+   0.585942,
+   0.532813,
+   0.548871,
+   0.543716,
+   0.546948,
+   0.5532
+  ]
+ },
+ {
+  "name": "anmlzoo_protomata",
+  "ok": true,
+  "threads": [
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "e2e_scalar": [
+   1.75416,
+   1.11177,
+   0.96103,
+   1.20527,
+   2.11823,
+   2.41557
+  ],
+  "e2e_simd": [
+   6.05095,
+   3.32561,
+   2.14881,
+   1.54375,
+   1.91211,
+   2.47615
+  ],
+  "reach_scalar": [
+   1.98028,
+   2.24259,
+   2.40086,
+   2.48908,
+   2.5533,
+   2.56529
+  ],
+  "reach_simd": [
+   6.21863,
+   8.61147,
+   9.76086,
+   10.3166,
+   10.6415,
+   10.8549
+  ],
+  "e2e_spd": [
+   0.289898,
+   0.334305,
+   0.447237,
+   0.780745,
+   1.1078,
+   0.975534
+  ],
+  "reach_spd": [
+   0.318443,
+   0.260419,
+   0.245968,
+   0.241269,
+   0.239937,
+   0.236326
+  ]
+ },
+ {
+  "name": "azoo_jquery",
+  "ok": true,
+  "threads": [
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "e2e_scalar": [
+   1.686,
+   1.21602,
+   1.0361,
+   1.06366,
+   2.06469,
+   3.07372
+  ],
+  "e2e_simd": [
+   5.35232,
+   3.01243,
+   2.04606,
+   1.43222,
+   2.48305,
+   4.49001
+  ],
+  "reach_scalar": [
+   2.00612,
+   2.2537,
+   2.40075,
+   2.48752,
+   2.50568,
+   2.58134
+  ],
+  "reach_simd": [
+   5.57011,
+   7.55547,
+   8.64066,
+   9.13658,
+   9.48131,
+   9.59255
+  ],
+  "e2e_spd": [
+   0.315003,
+   0.403667,
+   0.506386,
+   0.742663,
+   0.831512,
+   0.68457
+  ],
+  "reach_spd": [
+   0.360157,
+   0.298287,
+   0.277843,
+   0.27226,
+   0.264276,
+   0.269099
+  ]
+ },
+ {
+  "name": "azoo_filemagic",
+  "ok": true,
+  "threads": [
+   2,
+   4,
+   8,
+   16,
+   32,
+   48
+  ],
+  "e2e_scalar": [
+   1.77917,
+   1.31866,
+   1.21558,
+   1.38743,
+   2.36972,
+   3.05441
+  ],
+  "e2e_simd": [
+   4.93457,
+   2.94709,
+   2.01355,
+   1.69519,
+   2.4216,
+   3.21318
+  ],
+  "reach_scalar": [
+   2.03359,
+   2.29811,
+   2.43882,
+   2.5581,
+   2.59742,
+   2.59369
+  ],
+  "reach_simd": [
+   5.22341,
+   7.11018,
+   7.99413,
+   8.59647,
+   8.75467,
+   8.81583
+  ],
+  "e2e_spd": [
+   0.360552,
+   0.447446,
+   0.603699,
+   0.818448,
+   0.978573,
+   0.950589
+  ],
+  "reach_spd": [
+   0.389323,
+   0.323214,
+   0.305077,
+   0.297575,
+   0.29669,
+   0.294208
+  ]
+ }
+];
+
+const BASELINE = {label:'baseline', borderColor:'#9E9E9E', borderWidth:1,
+                  borderDash:[4,4], pointRadius:0, fill:false};
+
+function ds(label, color, data, dashed) {
+  return {label, data, borderColor:color, backgroundColor:color, borderWidth:2,
+          borderDash: dashed ? [6,3] : [], pointRadius:3, pointHoverRadius:5,
+          fill:false, tension:0.1};
+}
+
+function lineChart(canvas, labels, datasets, title, yTitle) {
+  new Chart(canvas, {
+    type:'line',
+    data:{labels, datasets},
+    options:{
+      animation:false, responsive:true,
+      plugins:{ title:{display:true, text:title, font:{size:13, weight:'bold'}},
+                legend:{display:false} },
+      scales:{ x:{title:{display:true, text:'threads'}, ticks:{font:{size:11}}},
+               y:{title:{display:true, text:yTitle}, ticks:{font:{size:11}}, beginAtZero:true} },
+    },
+  });
+}
+
+function addChart(grid, id, wide) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap' + (wide ? ' chart-wide' : '');
+  const c = document.createElement('canvas');
+  c.id = id;
+  wrap.appendChild(c);
+  grid.appendChild(wrap);
+  return c;
+}
+
+function grid(parent) {
+  const g = document.createElement('div');
+  g.className = 'chart-grid';
+  parent.appendChild(g);
+  return g;
+}
+
+function h3(parent, text) {
+  const h = document.createElement('h3');
+  h.textContent = text;
+  parent.appendChild(h);
+}
+
+/* Explicit legend chip row, placed above each chart section (matching the
+   ANMLZoo / AutomataZoo reports). Items are [color, label] or [color, label, dashed]. */
+function legend(parent, items) {
+  const div = document.createElement('div');
+  div.className = 'legend';
+  div.innerHTML = items.map(function(it) {
+    const color = it[0], label = it[1], dashed = it[2];
+    if (!color) return '<span class="leg-item">' + label + '</span>';
+    const style = dashed ? 'color:' + color : 'background:' + color;
+    return '<span class="leg-item"><span class="leg-line' + (dashed ? ' dashed' : '') +
+           '" style="' + style + '"></span> ' + label + '</span>';
+  }).join('');
+  parent.appendChild(div);
+}
+
+const bar    = document.getElementById('tab-bar');
+const panels = document.getElementById('panels');
+
+function addTab(id, label, active) {
+  const btn = document.createElement('div');
+  btn.className = 'tab-btn' + (active ? ' active' : '');
+  btn.textContent = label;
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+  };
+  bar.appendChild(btn);
+  const panel = document.createElement('div');
+  panel.id = id;
+  panel.className = 'tab-panel' + (active ? ' active' : '');
+  panels.appendChild(panel);
+  return panel;
+}
+
+const allOk = DATA.every(b => b.ok);
+const corr = document.getElementById('correct');
+corr.className = allOk ? 'ok' : 'bad';
+corr.textContent = allOk ? 'scalar ≡ SIMD: all MATCH' : 'scalar vs SIMD: MISMATCH!';
+
+/* ── Overview tab: reach-only & e2e speedup, one chart per benchmark ── */
+const ov = addTab('ov', 'Overview', true);
+h3(ov, 'Speedup (time scalar / time SIMD) — one chart per benchmark');
+legend(ov, [['#00897B','reach-only speedup (kernel; gather vs scalar)'],
+            ['#1565C0','end-to-end speedup (full pipeline)', true],
+            ['#9E9E9E','baseline (ratio = 1)']]);
+const ovGrid = grid(ov);
+DATA.forEach(function(b, i) {
+  const datasets = [
+    ds('reach-only', '#00897B', b.reach_spd),
+    ds('end-to-end', '#1565C0', b.e2e_spd, true),
+    {...BASELINE, data: b.threads.map(() => 1)},
+  ];
+  lineChart(addChart(ovGrid, 'ov-' + i), b.threads, datasets, b.name, 'scalar / SIMD');
+});
+
+/* ── One tab per benchmark: absolute time + speedup, legend beneath each ── */
+DATA.forEach(function(b, i) {
+  const p = addTab('b' + i, b.name, false);
+
+  const info = document.createElement('p');
+  info.className = 'subtitle';
+  info.innerHTML = (b.ok ? '<span class="ok">scalar ≡ SIMD MATCH</span>'
+                         : '<span class="bad">MISMATCH!</span>');
+  p.appendChild(info);
+
+  /* absolute time: end-to-end (solid) and reach-only (dashed), scalar vs SIMD */
+  h3(p, 'Absolute time [ms] — end-to-end (full pipeline) and reach-only (kernel)');
+  legend(p, [['#1565C0','e2e scalar'], ['#7B1FA2','e2e SIMD'],
+             ['#1565C0','reach scalar', true], ['#7B1FA2','reach SIMD', true]]);
+  const tg = grid(p);
+  lineChart(addChart(tg, 'ms-' + i, true), b.threads, [
+    ds('e2e scalar',   '#1565C0', b.e2e_scalar),
+    ds('e2e SIMD',     '#7B1FA2', b.e2e_simd),
+    ds('reach scalar', '#1565C0', b.reach_scalar, true),
+    ds('reach SIMD',   '#7B1FA2', b.reach_simd, true),
+  ], b.name, 'time [ms]');
+
+  /* speedup: scalar / SIMD for end-to-end and reach-only */
+  h3(p, 'Speedup (time scalar / time SIMD) — end-to-end and reach-only');
+  legend(p, [['#1565C0','end-to-end speedup'], ['#00897B','reach-only speedup'],
+             ['#9E9E9E','baseline (ratio = 1)']]);
+  const sg = grid(p);
+  lineChart(addChart(sg, 'spd-' + i, true), b.threads, [
+    ds('end-to-end', '#1565C0', b.e2e_spd),
+    ds('reach-only', '#00897B', b.reach_spd),
+    {...BASELINE, data: b.threads.map(() => 1)},
+  ], b.name, 'scalar / SIMD');
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,76 @@
+# ── IDE and editor files ──────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+nbproject/
+*.suo
+*.user
+*.ncb
+*.sdf
+*.opensdf
+
+# ── OS-generated files ────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ── Temporary and generated files ────────────────────────────────────────────
+*.tmp
+*.bak
+*.orig
+*.rej
+*.patch
+*.diff
+
+# ── Engine build artifacts ────────────────────────────────────────────────────
+/engine/bin/
+/engine/bench_compare/out/
+
+# ── Fetched/built third-party trees (bootstrap: third_party/fetch_vectorscan.sh;
+#    the script itself and the vendored Highway headers stay tracked) ─────────
+/engine/third_party/hs/
+
+# ── Fetched third-party benchmark corpora (~390 MB of ANMLZoo / AutomataZoo /
+#    ondrik data; bootstrap: benchmarks/fetch_benchmarks.sh, which is tracked
+#    along with benchmarks/README.md). The benchmark *patterns* live in
+#    engine/bench_thirdparty/ and stay tracked — only the corpora are fetched.
+/ANMLZoo-1.0/
+/AutomataZoo-master/
+/artifact/ondrik/
+
+# ── Cache-probe binaries and profiler output (perf) ──────────────────────────
+/engine/bench_cache/probe_i32
+/engine/bench_cache/probe_i16full
+/engine/bench_cache/probe_i16
+/engine/bench_cache/gather_spike
+/engine/bench_cache/*.dSYM/
+/engine/bench_cache/*.trace
+/engine/bench_cache/perf.*
+/engine/bench_cache/sweep.csv
+/engine/bench_cache/ilp.csv
+/engine/bench_cache/real_sweep.csv
+/engine/bench_cache/cache_plot.html
+/engine/bench_cache/probes.html
+
+# ── Python bytecode cache (plotting/benchmark scripts) ───────────────────────
+__pycache__/
+*.pyc
+*.pyo
+
+# ── Benchmark and visualisation outputs ──────────────────────────────────────
+/engine/out/*
+
+/visualizations/layout_blueprints.html

@@ -1,0 +1,19 @@
+hubert.niewierowicz@arch-shared-students:~/ridfa/aca26-ridfa/engine$ make run-gather-spike \
+  SPIKE_REGEX=bench_thirdparty/anmlzoo/brill/brill_tag_rule.regex \
+  SPIKE_INPUT=../ANMLZoo-1.0/Brill/inputs/brill_1MB.input \
+  SPIKE_REPS=3
+g++ -std=c++17 -O2 -Wall -Wextra -g -march=native -Isrc bench_cache/gather_spike.cpp -o bench_cache/gather_spike -lpthread
+=== RI-DFA reach-phase vector gather spike (arch: -march=native) ===
+regex:  file bench_thirdparty/anmlzoo/brill/brill_tag_rule.regex  ->   +[^ ]*\/AT +[^ ]+ +[^ ]+ 
+input:  file ../ANMLZoo-1.0/Brill/inputs/brill_1MB.input
+|P|=3071  |Sigma|=255  n_classes=256  sink=3071  stride=3072  paths(V)=1535  tiles=96  chunk=1000000  reps=3
+sink symbol-major table = 1536 KB  (uint16, 256 compressed columns vs 256 bytes)
+
+[coalescing model]  distinct 64B lines per 16-lane gather (lower = better)
+  symbol-major uint16 :  1.00 / 16
+  row-major   int32   :  1.00 / 16   (what the old layout would gather)
+
+[throughput]  ns per transition (lane-transition)
+  scalar symbol-major :  2.2437   (checksum 14151168)
+  AVX-512 gather      :  0.5668   (3.96x vs scalar)
+  correctness         : checksums MATCH

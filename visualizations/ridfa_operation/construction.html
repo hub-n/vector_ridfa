@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Full-Table Powerset — a*b</title>
+<style>*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;font-size:13px;
+  background:#f0f2f5;color:#1c1c2e;padding:28px 16px;line-height:1.5}
+.page{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+/* header */
+.hdr{background:#fff;border-radius:10px;border:1px solid #e2e5ec;padding:18px 24px}
+.hdr h1{font-size:17px;font-weight:700;margin-bottom:8px}
+.hdr p{font-size:12px;color:#555;margin-top:4px}
+code{background:#f4f4f5;border-radius:3px;padding:1px 5px;font-size:12px}
+/* section cards */
+.sec{background:#fff;border-radius:10px;border:1px solid #e2e5ec;overflow:hidden}
+.sec-hdr{padding:12px 22px;border-bottom:1px solid #f0f2f5;
+  display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.snum{display:inline-flex;align-items:center;justify-content:center;
+  background:#e0e7ff;color:#3730a3;border-radius:50%;width:22px;height:22px;
+  font-weight:700;font-size:11px;flex-shrink:0}
+.sec-title{font-weight:600;font-size:13px}
+.sec-sub{font-size:11px;color:#888}
+.sec-body{padding:16px 22px;overflow-x:auto}
+/* svg */
+.fp-svg{max-height:300px;width:100%;display:block}
+.no-gv{color:#aaa;font-style:italic;font-size:12px;padding:12px 0}
+/* ρ table */
+.rho-tbl{border-collapse:collapse;font-size:12px}
+.rho-tbl th{background:#f7f8fa;padding:5px 18px;border:1px solid #e2e5ec;
+  color:#555;text-align:left}
+.rho-tbl td{padding:4px 18px;border:1px solid #f0f2f5;font-family:monospace}
+.rho-tbl .sym{text-align:center;font-weight:600;min-width:40px}
+.eps-row td{font-style:italic}
+/* P table */
+.tbl-note{font-size:11px;color:#888;margin-bottom:8px}
+.p-tbl{border-collapse:collapse;font-size:12px;font-family:monospace}
+.p-tbl th{background:#f7f8fa;padding:5px 14px;border:1px solid #e2e5ec;
+  color:#555;text-align:left;white-space:nowrap;font-family:system-ui}
+.p-tbl td{padding:3px 14px;border:1px solid #f0f2f5;white-space:nowrap}
+.p-tbl .mark{text-align:center;width:28px;color:#555;font-family:system-ui;font-size:11px}
+.p-tbl .s-lbl{font-weight:600;border-right:2px solid #e2e5ec;padding-right:16px}
+.p-tbl .dead-cell{color:#bbb}
+/* row accents */
+.p-tbl tr.p-start td{border-left:3px solid #3b82f6}
+.p-tbl tr.p-start td:first-child{border-left:3px solid #3b82f6}
+.p-tbl tr.p-accept td{border-left:3px solid #059669}
+.p-tbl tr.p-accept td:first-child{border-left:3px solid #059669}
+
+/* ── compare tab bar ─────────────────────────────────────────── */
+.cmp-wrap{
+  max-width:960px;margin:0 auto 20px;
+  font-family:system-ui,-apple-system,sans-serif;
+}
+.cmp-bar{
+  display:inline-flex;gap:3px;padding:4px;
+  background:#e4e7ee;border-radius:12px;
+  border:1px solid #d8dce6;box-shadow:inset 0 1px 2px rgba(0,0,0,.04);
+}
+.cmp-btn{
+  padding:9px 20px;font-size:13px;font-weight:600;line-height:1.2;
+  border:none;border-radius:9px;background:transparent;
+  cursor:pointer;color:#6b7280;
+  transition:color .18s,background .18s,box-shadow .18s;
+  white-space:nowrap;
+}
+.cmp-btn:hover:not(.active){color:#374151;background:rgba(255,255,255,.45)}
+.cmp-btn.active{
+  color:#1c1c2e;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.05);
+}
+.cmp-btn:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+.cmp-pane{display:none}
+.cmp-pane.active{display:block}
+</style>
+</head>
+<body>
+<header class="cmp-wrap">
+  <div class="cmp-bar" role="tablist" aria-label="Construction views">
+    <button class="cmp-btn active" role="tab" aria-selected="true"
+            data-cmp="dfa" onclick="cmpSwitch('dfa')">DFA Construction</button>
+    <button class="cmp-btn" role="tab" aria-selected="false"
+            data-cmp="ridfa" onclick="cmpSwitch('ridfa')">RI-DFA Construction</button>
+  </div>
+</header>
+
+<div id="cmp-dfa" class="cmp-pane active">
+<div class="page">
+
+<div class="hdr">
+  <h1>Full-Table Powerset Construction</h1>
+  <p>
+    regex&nbsp;<code>a*b</code>
+    &nbsp;·&nbsp; NFA: <strong>6</strong> states
+    &nbsp;·&nbsp; subsets: <strong>2<sup>6</sup>&thinsp;=&thinsp;64</strong>
+    &nbsp;·&nbsp; Σ&thinsp;=&thinsp;&#123;&thinsp;a b&thinsp;&#125;
+  </p>
+  <p>
+    DFA: <strong>3</strong> states
+    &nbsp;·&nbsp; start = {0,2,3,4}
+    &nbsp;·&nbsp; accept = subsets containing NFA state 5
+  </p>
+</div>
+
+<!-- ── Section 1: NFA graph ─────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">1</span>
+    <span class="sec-title">Thompson NFA</span>
+    <span class="sec-sub">
+      |Q<sub>N</sub>| = 6 &nbsp;·&nbsp;
+      NFA start state = <strong>2</strong> &nbsp;·&nbsp;
+      NFA accept state = <strong>5</strong>
+    </span>
+  </div>
+  <div class="sec-body"><svg class="fp-svg"
+ viewBox="0.00 0.00 550.00 116.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 98)">
+<g id="node1" class="node">
+<title>__s</title>
+<ellipse fill="black" stroke="black" cx="0.36" cy="-22" rx="0.36" ry="0.36"/>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="63.72" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="63.72" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">2</text>
+</g>
+<g id="edge1" class="edge">
+<title>__s&#45;&gt;2</title>
+<path fill="none" stroke="#555555" d="M1.12,-22C3.92,-22 21.09,-22 36.6,-22"/>
+<polygon fill="#555555" stroke="#555555" points="36.42,-24.45 43.42,-22 36.42,-19.55 36.42,-24.45"/>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="148.22" cy="-62" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="148.22" y="-57.73" font-family="Helvetica,sans-Serif" font-size="12.00">0</text>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="233.47" cy="-62" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="233.47" y="-57.73" font-family="Helvetica,sans-Serif" font-size="12.00">1</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M166.66,-64.17C173.39,-64.91 181.15,-65.64 188.22,-66 194.36,-66.31 200.97,-66.04 207.16,-65.52"/>
+<polygon fill="black" stroke="black" points="207.04,-68 213.75,-64.85 206.54,-63.13 207.04,-68"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-68.63" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge3" class="edge">
+<title>1&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M216.65,-55.03C208.28,-52.11 197.79,-49.68 188.22,-51 183.52,-51.65 178.58,-52.72 173.86,-53.95"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="173.23,-51.58 167.16,-55.85 174.57,-56.3 173.23,-51.58"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-53.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">3</text>
+</g>
+<g id="edge4" class="edge">
+<title>1&#45;&gt;3</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M250.38,-54.29C262.7,-48.31 279.96,-39.94 293.82,-33.23"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="294.52,-35.61 299.75,-30.35 292.38,-31.2 294.52,-35.61"/>
+<text xml:space="preserve" text-anchor="middle" x="275.72" y="-44.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge5" class="edge">
+<title>2&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M80.63,-29.71C92.95,-35.69 110.21,-44.06 124.07,-50.77"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="122.63,-52.8 130,-53.65 124.77,-48.39 122.63,-52.8"/>
+<text xml:space="preserve" text-anchor="middle" x="105.97" y="-44.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge6" class="edge">
+<title>2&#45;&gt;3</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M82.46,-22C126.35,-22 240.16,-22 291.36,-22"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="291.07,-24.45 298.07,-22 291.07,-19.55 291.07,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="402.47" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="402.47" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">4</text>
+</g>
+<g id="edge7" class="edge">
+<title>3&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M336.47,-22C347.84,-22 362.87,-22 375.62,-22"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="375.49,-24.45 382.49,-22 375.49,-19.55 375.49,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node7" class="node">
+<title>5</title>
+<ellipse fill="#d1fae5" stroke="#059669" stroke-width="2" cx="491.72" cy="-22" rx="18" ry="18"/>
+<ellipse fill="none" stroke="#059669" stroke-width="2" cx="491.72" cy="-22" rx="22" ry="22"/>
+<text xml:space="preserve" text-anchor="middle" x="491.72" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">5</text>
+</g>
+<g id="edge8" class="edge">
+<title>4&#45;&gt;5</title>
+<path fill="none" stroke="black" d="M420.71,-22C432.03,-22 447.16,-22 460.45,-22"/>
+<polygon fill="black" stroke="black" points="460.35,-24.45 467.35,-22 460.35,-19.55 460.35,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="445.1" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+
+<!-- ── Section 2: ρ relation ────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">2</span>
+    <span class="sec-title">NFA transition relation &nbsp; ρ ⊆ Q<sub>N</sub> × Σ × Q<sub>N</sub></span>
+    <span class="sec-sub">7 transitions (ε in italics)</span>
+  </div>
+  <div class="sec-body"><table class="rho-tbl"><thead><tr><th>q</th><th>symbol</th><th>q'</th></tr></thead><tbody><tr><td>0</td><td class="sym">a</td><td>1</td></tr><tr><td>4</td><td class="sym">b</td><td>5</td></tr><tr class="eps-row"><td>1</td><td class="sym">ε</td><td>0</td></tr><tr class="eps-row"><td>1</td><td class="sym">ε</td><td>3</td></tr><tr class="eps-row"><td>2</td><td class="sym">ε</td><td>0</td></tr><tr class="eps-row"><td>2</td><td class="sym">ε</td><td>3</td></tr><tr class="eps-row"><td>3</td><td class="sym">ε</td><td>4</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 3: full P table ─────────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">3</span>
+    <span class="sec-title">
+      State-transition function &nbsp;
+      P : 2<sup>Q<sub>N</sub></sup> × Σ → 2<sup>Q<sub>N</sub></sup>
+    </span>
+    <span class="sec-sub">
+      all 64 subsets &nbsp;·&nbsp;
+      δ̂(S, c) = ε-closure(move(S, c))
+    </span>
+  </div>
+  <div class="sec-body"><p class="tbl-note">→ q̂₀ = ε-closure(&#123;2&#125;) = <strong>{0,2,3,4}</strong>&nbsp;&nbsp;&nbsp; ★ accept subset&nbsp;&nbsp;&nbsp; ∅ = dead (no transition)</p><table class="p-tbl"><thead><tr><th></th><th>S</th><th>δ̂(S,&thinsp;<em>a</em>)</th><th>δ̂(S,&thinsp;<em>b</em>)</th></tr></thead><tbody><tr><td class="mark"></td><td class="s-lbl">∅</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{2}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 4: reachable from q̂₀ ───────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">4</span>
+    <span class="sec-title">P &nbsp; after removing subsets not reachable from q̂₀</span>
+    <span class="sec-sub">
+      forward BFS from {0,2,3,4} &nbsp;·&nbsp;
+      4 subsets kept &nbsp;·&nbsp; 60 removed
+    </span>
+  </div>
+  <div class="sec-body"><p class="tbl-note">→ q̂₀ = ε-closure(&#123;2&#125;) = <strong>{0,2,3,4}</strong>&nbsp;&nbsp;&nbsp; ★ accept subset&nbsp;&nbsp;&nbsp; ∅ = dead (no transition)</p><table class="p-tbl"><thead><tr><th></th><th>S</th><th>δ̂(S,&thinsp;<em>a</em>)</th><th>δ̂(S,&thinsp;<em>b</em>)</th></tr></thead><tbody><tr><td class="mark"></td><td class="s-lbl">∅</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 5: productive paths ─────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">5</span>
+    <span class="sec-title">P &nbsp; after removing subsets not on any path to an accept state</span>
+    <span class="sec-sub">
+      backward BFS from accept subsets &nbsp;·&nbsp;
+      3 subsets kept &nbsp;·&nbsp; 1 removed
+    </span>
+  </div>
+  <div class="sec-body"><p class="tbl-note">→ q̂₀ = ε-closure(&#123;2&#125;) = <strong>{0,2,3,4}</strong>&nbsp;&nbsp;&nbsp; ★ accept subset&nbsp;&nbsp;&nbsp; ∅ = dead (no transition)</p><table class="p-tbl"><thead><tr><th></th><th>S</th><th>δ̂(S,&thinsp;<em>a</em>)</th><th>δ̂(S,&thinsp;<em>b</em>)</th></tr></thead><tbody><tr><td class="mark"></td><td class="s-lbl">{0,1,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 6: resulting DFA ─────────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">6</span>
+    <span class="sec-title">Resulting DFA</span>
+    <span class="sec-sub">
+      3 states &nbsp;·&nbsp;
+      start = {0,2,3,4} &nbsp;·&nbsp;
+      accept = subsets containing NFA state 5
+    </span>
+  </div>
+  <div class="sec-body"><svg class="fp-svg"
+ viewBox="0.00 0.00 378.00 211.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 192.69)">
+<g id="node1" class="node">
+<title>__s</title>
+<ellipse fill="black" stroke="black" cx="0.36" cy="-37.84" rx="0.36" ry="0.36"/>
+</g>
+<g id="node3" class="node">
+<title>29</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="83.56" cy="-37.84" rx="37.84" ry="37.84"/>
+<text xml:space="preserve" text-anchor="middle" x="83.56" y="-33.57" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,3,4}</text>
+</g>
+<g id="edge1" class="edge">
+<title>__s&#45;&gt;29</title>
+<path fill="none" stroke="#555555" d="M0.95,-37.84C3.09,-37.84 19.39,-37.84 36.88,-37.84"/>
+<polygon fill="#555555" stroke="#555555" points="36.44,-40.29 43.44,-37.84 36.44,-35.39 36.44,-40.29"/>
+</g>
+<g id="node2" class="node">
+<title>27</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="208.5" cy="-92.84" rx="37.84" ry="37.84"/>
+<text xml:space="preserve" text-anchor="middle" x="208.5" y="-88.57" font-family="Helvetica,sans-Serif" font-size="12.00">{0,1,3,4}</text>
+</g>
+<g id="edge2" class="edge">
+<title>27&#45;&gt;27</title>
+<path fill="none" stroke="black" d="M197.07,-129.5C195.66,-147.12 199.47,-162.69 208.5,-162.69 216.05,-162.69 219.95,-151.81 220.2,-137.95"/>
+<polygon fill="black" stroke="black" points="222.65,-137.93 219.98,-131.01 217.75,-138.08 222.65,-137.93"/>
+<text xml:space="preserve" text-anchor="middle" x="208.5" y="-165.19" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node4" class="node">
+<title>32</title>
+<ellipse fill="#d1fae5" stroke="#059669" stroke-width="2" cx="318.83" cy="-37.84" rx="19.24" ry="19.24"/>
+<ellipse fill="none" stroke="#059669" stroke-width="2" cx="318.83" cy="-37.84" rx="23.24" ry="23.24"/>
+<text xml:space="preserve" text-anchor="middle" x="318.83" y="-33.57" font-family="Helvetica,sans-Serif" font-size="12.00">{5}</text>
+</g>
+<g id="edge4" class="edge">
+<title>27&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M242.89,-75.89C258.03,-68.21 275.72,-59.22 290.12,-51.92"/>
+<polygon fill="black" stroke="black" points="290.83,-54.3 295.96,-48.95 288.61,-49.93 290.83,-54.3"/>
+<text xml:space="preserve" text-anchor="middle" x="270.97" y="-64.55" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge3" class="edge">
+<title>29&#45;&gt;27</title>
+<path fill="none" stroke="black" d="M119.14,-53.31C133.65,-59.8 150.66,-67.41 165.85,-74.21"/>
+<polygon fill="black" stroke="black" points="164.84,-76.44 172.23,-77.06 166.84,-71.97 164.84,-76.44"/>
+<text xml:space="preserve" text-anchor="middle" x="146.03" y="-67.84" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge5" class="edge">
+<title>29&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M121.76,-32.04C136.89,-29.96 154.57,-27.87 170.66,-26.84 204.23,-24.71 212.8,-24.28 246.34,-26.84 259.67,-27.86 274.27,-29.94 286.79,-32.01"/>
+<polygon fill="black" stroke="black" points="286.27,-34.41 293.59,-33.18 287.1,-29.58 286.27,-34.41"/>
+<text xml:space="preserve" text-anchor="middle" x="208.5" y="-29.34" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+
+</div>
+</div>
+
+<div id="cmp-ridfa" class="cmp-pane">
+<div class="page">
+
+<div class="hdr">
+  <h1>Full-Table Powerset Construction</h1>
+  <p>
+    regex&nbsp;<code>a*b</code>
+    &nbsp;·&nbsp; NFA: <strong>6</strong> states
+    &nbsp;·&nbsp; subsets: <strong>2<sup>6</sup>&thinsp;=&thinsp;64</strong>
+    &nbsp;·&nbsp; Σ&thinsp;=&thinsp;&#123;&thinsp;a b&thinsp;&#125;
+  </p>
+  <p>
+    RI-DFA: <strong>6</strong> states
+    &nbsp;·&nbsp; |I<sup>B</sup>| = 6 &nbsp;(ε-closures of all 6 NFA states)
+    &nbsp;·&nbsp; F<sup>B</sup> = P (all states are final)
+  </p>
+</div>
+
+<!-- ── Section 1: NFA graph ─────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">1</span>
+    <span class="sec-title">Thompson NFA</span>
+    <span class="sec-sub">
+      |Q<sub>N</sub>| = 6 &nbsp;·&nbsp;
+      NFA start state = <strong>2</strong> &nbsp;·&nbsp;
+      NFA accept state = <strong>5</strong>
+    </span>
+  </div>
+  <div class="sec-body"><svg class="fp-svg"
+ viewBox="0.00 0.00 550.00 116.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 98)">
+<g id="node1" class="node">
+<title>__s</title>
+<ellipse fill="black" stroke="black" cx="0.36" cy="-22" rx="0.36" ry="0.36"/>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="63.72" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="63.72" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">2</text>
+</g>
+<g id="edge1" class="edge">
+<title>__s&#45;&gt;2</title>
+<path fill="none" stroke="#555555" d="M1.12,-22C3.92,-22 21.09,-22 36.6,-22"/>
+<polygon fill="#555555" stroke="#555555" points="36.42,-24.45 43.42,-22 36.42,-19.55 36.42,-24.45"/>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="148.22" cy="-62" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="148.22" y="-57.73" font-family="Helvetica,sans-Serif" font-size="12.00">0</text>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="233.47" cy="-62" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="233.47" y="-57.73" font-family="Helvetica,sans-Serif" font-size="12.00">1</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M166.66,-64.17C173.39,-64.91 181.15,-65.64 188.22,-66 194.36,-66.31 200.97,-66.04 207.16,-65.52"/>
+<polygon fill="black" stroke="black" points="207.04,-68 213.75,-64.85 206.54,-63.13 207.04,-68"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-68.63" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge3" class="edge">
+<title>1&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M216.65,-55.03C208.28,-52.11 197.79,-49.68 188.22,-51 183.52,-51.65 178.58,-52.72 173.86,-53.95"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="173.23,-51.58 167.16,-55.85 174.57,-56.3 173.23,-51.58"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-53.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">3</text>
+</g>
+<g id="edge4" class="edge">
+<title>1&#45;&gt;3</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M250.38,-54.29C262.7,-48.31 279.96,-39.94 293.82,-33.23"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="294.52,-35.61 299.75,-30.35 292.38,-31.2 294.52,-35.61"/>
+<text xml:space="preserve" text-anchor="middle" x="275.72" y="-44.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge5" class="edge">
+<title>2&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M80.63,-29.71C92.95,-35.69 110.21,-44.06 124.07,-50.77"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="122.63,-52.8 130,-53.65 124.77,-48.39 122.63,-52.8"/>
+<text xml:space="preserve" text-anchor="middle" x="105.97" y="-44.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge6" class="edge">
+<title>2&#45;&gt;3</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M82.46,-22C126.35,-22 240.16,-22 291.36,-22"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="291.07,-24.45 298.07,-22 291.07,-19.55 291.07,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="190.85" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="402.47" cy="-22" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="402.47" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">4</text>
+</g>
+<g id="edge7" class="edge">
+<title>3&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M336.47,-22C347.84,-22 362.87,-22 375.62,-22"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="375.49,-24.45 382.49,-22 375.49,-19.55 375.49,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node7" class="node">
+<title>5</title>
+<ellipse fill="#d1fae5" stroke="#059669" stroke-width="2" cx="491.72" cy="-22" rx="18" ry="18"/>
+<ellipse fill="none" stroke="#059669" stroke-width="2" cx="491.72" cy="-22" rx="22" ry="22"/>
+<text xml:space="preserve" text-anchor="middle" x="491.72" y="-17.73" font-family="Helvetica,sans-Serif" font-size="12.00">5</text>
+</g>
+<g id="edge8" class="edge">
+<title>4&#45;&gt;5</title>
+<path fill="none" stroke="black" d="M420.71,-22C432.03,-22 447.16,-22 460.45,-22"/>
+<polygon fill="black" stroke="black" points="460.35,-24.45 467.35,-22 460.35,-19.55 460.35,-24.45"/>
+<text xml:space="preserve" text-anchor="middle" x="445.1" y="-24.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+
+<!-- ── Section 2: ρ relation ────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">2</span>
+    <span class="sec-title">NFA transition relation &nbsp; ρ ⊆ Q<sub>N</sub> × Σ × Q<sub>N</sub></span>
+    <span class="sec-sub">7 transitions (ε in italics)</span>
+  </div>
+  <div class="sec-body"><table class="rho-tbl"><thead><tr><th>q</th><th>symbol</th><th>q'</th></tr></thead><tbody><tr><td>0</td><td class="sym">a</td><td>1</td></tr><tr><td>4</td><td class="sym">b</td><td>5</td></tr><tr class="eps-row"><td>1</td><td class="sym">ε</td><td>0</td></tr><tr class="eps-row"><td>1</td><td class="sym">ε</td><td>3</td></tr><tr class="eps-row"><td>2</td><td class="sym">ε</td><td>0</td></tr><tr class="eps-row"><td>2</td><td class="sym">ε</td><td>3</td></tr><tr class="eps-row"><td>3</td><td class="sym">ε</td><td>4</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 3: full P table ─────────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">3</span>
+    <span class="sec-title">
+      State-transition function &nbsp;
+      P : 2<sup>Q<sub>N</sub></sup> × Σ → 2<sup>Q<sub>N</sub></sup>
+    </span>
+    <span class="sec-sub">
+      all 64 subsets &nbsp;·&nbsp;
+      δ̂(S, c) = ε-closure(move(S, c))
+    </span>
+  </div>
+  <div class="sec-body"><p class="tbl-note">→ I<sup>B</sup>: ε(0)={0}, ε(1)={0,1,3,4}, ε(2)={0,2,3,4}, ε(3)={3,4}, ε(4)={4}, ε(5)={5}&nbsp;&nbsp;&nbsp; ★ subsets containing NFA accept state&nbsp;&nbsp;&nbsp; <em>all RI-DFA states are final (F<sup>B</sup> = P)</em></p><table class="p-tbl"><thead><tr><th></th><th>S</th><th>δ̂(S,&thinsp;<em>a</em>)</th><th>δ̂(S,&thinsp;<em>b</em>)</th></tr></thead><tbody><tr><td class="mark"></td><td class="s-lbl">∅</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{2}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,3}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,3}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,2,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,1,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{2,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{1,2,3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr><td class="mark"></td><td class="s-lbl">{0,1,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→★</td><td class="s-lbl">{5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,3,5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,3,5}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{2,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,2,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{1,2,3,4,5}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-accept"><td class="mark">★</td><td class="s-lbl">{0,1,2,3,4,5}</td><td>{0,1,3,4}</td><td>{5}</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 4: reachable from any I^B ───────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">4</span>
+    <span class="sec-title">P &nbsp; after removing subsets not reachable from any I<sup>B</sup></span>
+    <span class="sec-sub">
+      forward BFS from 6 I<sup>B</sup> subsets (ε-closures of 6 NFA states) &nbsp;·&nbsp;
+      6 subsets kept &nbsp;·&nbsp; 58 removed
+    </span>
+  </div>
+  <div class="sec-body"><p class="tbl-note">→ I<sup>B</sup>: ε(0)={0}, ε(1)={0,1,3,4}, ε(2)={0,2,3,4}, ε(3)={3,4}, ε(4)={4}, ε(5)={5}&nbsp;&nbsp;&nbsp; ★ subsets containing NFA accept state&nbsp;&nbsp;&nbsp; <em>all RI-DFA states are final (F<sup>B</sup> = P)</em></p><table class="p-tbl"><thead><tr><th></th><th>S</th><th>δ̂(S,&thinsp;<em>a</em>)</th><th>δ̂(S,&thinsp;<em>b</em>)</th></tr></thead><tbody><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0}</td><td>{0,1,3,4}</td><td class="dead-cell">∅</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{3,4}</td><td class="dead-cell">∅</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,1,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→</td><td class="s-lbl">{0,2,3,4}</td><td>{0,1,3,4}</td><td>{5}</td></tr><tr class="p-start"><td class="mark">→★</td><td class="s-lbl">{5}</td><td class="dead-cell">∅</td><td class="dead-cell">∅</td></tr></tbody></table></div>
+</div>
+
+<!-- ── Section 5: resulting RI-DFA ─────────────────────────────────────── -->
+<div class="sec">
+  <div class="sec-hdr">
+    <span class="snum">5</span>
+    <span class="sec-title">Resulting RI-DFA</span>
+    <span class="sec-sub">
+      6 states &nbsp;·&nbsp;
+      I<sup>B</sup> = 6 ε-closure subsets (blue) &nbsp;·&nbsp;
+      F<sup>B</sup> = P (all states final, shown as double circles)
+    </span>
+  </div>
+  <div class="sec-body"><svg class="fp-svg"
+ viewBox="0.00 0.00 394.00 428.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 409.6)">
+<g id="node1" class="node">
+<title>1</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="87.56" cy="-33.36" rx="19.24" ry="19.24"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="87.56" cy="-33.36" rx="23.24" ry="23.24"/>
+<text xml:space="preserve" text-anchor="middle" x="87.56" y="-29.09" font-family="Helvetica,sans-Serif" font-size="12.00">{0}</text>
+</g>
+<g id="node4" class="node">
+<title>27</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-74.36" rx="37.84" ry="37.84"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-74.36" rx="41.84" ry="41.84"/>
+<text xml:space="preserve" text-anchor="middle" x="220.5" y="-70.08" font-family="Helvetica,sans-Serif" font-size="12.00">{0,1,3,4}</text>
+</g>
+<g id="edge7" class="edge">
+<title>1&#45;&gt;27</title>
+<path fill="none" stroke="black" d="M110.78,-40.32C127.47,-45.54 150.95,-52.89 171.82,-59.43"/>
+<polygon fill="black" stroke="black" points="170.82,-61.68 178.23,-61.44 172.28,-57.01 170.82,-61.68"/>
+<text xml:space="preserve" text-anchor="middle" x="154.03" y="-56.36" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node2" class="node">
+<title>16</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-368.36" rx="19.24" ry="19.24"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-368.36" rx="23.24" ry="23.24"/>
+<text xml:space="preserve" text-anchor="middle" x="220.5" y="-364.09" font-family="Helvetica,sans-Serif" font-size="12.00">{4}</text>
+</g>
+<g id="node6" class="node">
+<title>32</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="334.83" cy="-210.36" rx="19.24" ry="19.24"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="334.83" cy="-210.36" rx="23.24" ry="23.24"/>
+<text xml:space="preserve" text-anchor="middle" x="334.83" y="-206.09" font-family="Helvetica,sans-Serif" font-size="12.00">{5}</text>
+</g>
+<g id="edge8" class="edge">
+<title>16&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M238.77,-353.28C246.45,-346.13 255.32,-337.23 262.34,-328.36 285,-299.78 305.99,-263.46 319.29,-238.71"/>
+<polygon fill="black" stroke="black" points="321.33,-240.09 322.45,-232.76 317,-237.79 321.33,-240.09"/>
+<text xml:space="preserve" text-anchor="middle" x="286.97" y="-300.14" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node3" class="node">
+<title>24</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-283.36" rx="25.44" ry="25.44"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="220.5" cy="-283.36" rx="29.44" ry="29.44"/>
+<text xml:space="preserve" text-anchor="middle" x="220.5" y="-279.09" font-family="Helvetica,sans-Serif" font-size="12.00">{3,4}</text>
+</g>
+<g id="edge9" class="edge">
+<title>24&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M246.15,-267.34C264.28,-255.56 288.89,-239.57 307.42,-227.52"/>
+<polygon fill="black" stroke="black" points="308.65,-229.65 313.18,-223.78 305.98,-225.54 308.65,-229.65"/>
+<text xml:space="preserve" text-anchor="middle" x="286.97" y="-244.99" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge10" class="edge">
+<title>27&#45;&gt;27</title>
+<path fill="none" stroke="black" d="M208.19,-115.37C207.18,-133.06 211.28,-148.2 220.5,-148.2 228.21,-148.2 232.34,-137.62 232.9,-123.81"/>
+<polygon fill="black" stroke="black" points="235.35,-123.85 232.83,-116.88 230.45,-123.9 235.35,-123.85"/>
+<text xml:space="preserve" text-anchor="middle" x="220.5" y="-150.7" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge11" class="edge">
+<title>27&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M248.12,-106.59C268.23,-130.94 295.4,-163.83 313.72,-186.01"/>
+<polygon fill="black" stroke="black" points="311.79,-187.52 318.14,-191.35 315.57,-184.4 311.79,-187.52"/>
+<text xml:space="preserve" text-anchor="middle" x="286.97" y="-157.04" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node5" class="node">
+<title>29</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="2" cx="87.56" cy="-193.36" rx="37.84" ry="37.84"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="2" cx="87.56" cy="-193.36" rx="41.84" ry="41.84"/>
+<text xml:space="preserve" text-anchor="middle" x="87.56" y="-189.09" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,3,4}</text>
+</g>
+<g id="edge12" class="edge">
+<title>29&#45;&gt;27</title>
+<path fill="none" stroke="black" d="M119.59,-165.16C138.43,-148.04 162.58,-126.09 182.42,-108.06"/>
+<polygon fill="black" stroke="black" points="184.04,-109.9 187.57,-103.38 180.74,-106.27 184.04,-109.9"/>
+<text xml:space="preserve" text-anchor="middle" x="154.03" y="-136.36" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge13" class="edge">
+<title>29&#45;&gt;32</title>
+<path fill="none" stroke="black" d="M130.17,-196.24C178.99,-199.63 258.81,-205.16 302.62,-208.2"/>
+<polygon fill="black" stroke="black" points="302.22,-210.62 309.37,-208.66 302.56,-205.74 302.22,-210.62"/>
+<text xml:space="preserve" text-anchor="middle" x="220.5" y="-207.68" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node7" class="node">
+<title>__s0</title>
+<ellipse fill="black" stroke="black" cx="0.36" cy="-33.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge1" class="edge">
+<title>__s0&#45;&gt;1</title>
+<path fill="none" stroke="#555555" d="M0.97,-33.36C3.87,-33.36 31.97,-33.36 55.19,-33.36"/>
+<polygon fill="#555555" stroke="#555555" points="54.96,-35.81 61.96,-33.36 54.96,-30.91 54.96,-35.81"/>
+</g>
+<g id="node8" class="node">
+<title>__s1</title>
+<ellipse fill="black" stroke="black" cx="87.56" cy="-368.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge2" class="edge">
+<title>__s1&#45;&gt;16</title>
+<path fill="none" stroke="#555555" d="M88.66,-368.36C91.34,-368.36 150.41,-368.36 188.26,-368.36"/>
+<polygon fill="#555555" stroke="#555555" points="187.93,-370.81 194.93,-368.36 187.93,-365.91 187.93,-370.81"/>
+</g>
+<g id="node9" class="node">
+<title>__s2</title>
+<ellipse fill="black" stroke="black" cx="87.56" cy="-283.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge3" class="edge">
+<title>__s2&#45;&gt;24</title>
+<path fill="none" stroke="#555555" d="M88.66,-283.36C91.2,-283.36 144.24,-283.36 182,-283.36"/>
+<polygon fill="#555555" stroke="#555555" points="181.76,-285.81 188.76,-283.36 181.76,-280.91 181.76,-285.81"/>
+</g>
+<g id="node10" class="node">
+<title>__s3</title>
+<ellipse fill="black" stroke="black" cx="87.56" cy="-89.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge4" class="edge">
+<title>__s3&#45;&gt;27</title>
+<path fill="none" stroke="#555555" d="M88.66,-89.35C90.94,-89.09 133.95,-84.16 170.04,-80.03"/>
+<polygon fill="#555555" stroke="#555555" points="169.91,-82.51 176.58,-79.28 169.35,-77.64 169.91,-82.51"/>
+</g>
+<g id="node11" class="node">
+<title>__s4</title>
+<ellipse fill="black" stroke="black" cx="0.36" cy="-193.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge5" class="edge">
+<title>__s4&#45;&gt;29</title>
+<path fill="none" stroke="#555555" d="M0.97,-193.36C3.13,-193.36 19.28,-193.36 36.97,-193.36"/>
+<polygon fill="#555555" stroke="#555555" points="36.65,-195.81 43.65,-193.36 36.65,-190.91 36.65,-195.81"/>
+</g>
+<g id="node12" class="node">
+<title>__s5</title>
+<ellipse fill="black" stroke="black" cx="220.5" cy="-0.36" rx="0.36" ry="0.36"/>
+</g>
+<g id="edge6" class="edge">
+<title>__s5&#45;&gt;32</title>
+<path fill="none" stroke="#555555" d="M221.58,-0.37C223.19,-0.5 249.13,-2.87 262.34,-16.36 306.41,-61.33 323.65,-135.76 330.14,-178.16"/>
+<polygon fill="#555555" stroke="#555555" points="327.7,-178.37 331.12,-184.95 332.55,-177.67 327.7,-178.37"/>
+</g>
+</g>
+</svg></div>
+</div>
+
+</div>
+</div>
+
+
+<script>
+function cmpSwitch(id){
+  document.querySelectorAll('.cmp-pane').forEach(function(p){
+    p.classList.remove('active');
+  });
+  document.querySelectorAll('.cmp-btn').forEach(function(b){
+    b.classList.remove('active');
+    b.setAttribute('aria-selected','false');
+  });
+  document.getElementById('cmp-'+id).classList.add('active');
+  var btn=document.querySelector('[data-cmp="'+id+'"]');
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected','true');
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CSDPA compare — DFA vs Parallel RI-DFA</title>
+<style>
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;font-size:14px;
+  background:#f0f2f5;color:#1c1c2e;padding:28px 20px;line-height:1.5}
+.page{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.card{background:#fff;border-radius:10px;border:1px solid #e2e5ec;padding:20px 24px}
+h2{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:#888;margin-bottom:14px}
+/* result */
+.result-row{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.res-accept{background:#d1fae5;color:#065f46;border-radius:6px;padding:5px 18px;
+  font-size:18px;font-weight:700;letter-spacing:.12em}
+.res-reject{background:#fee2e2;color:#991b1b;border-radius:6px;padding:5px 18px;
+  font-size:18px;font-weight:700;letter-spacing:.12em}
+.meta-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;font-size:13px}
+.meta-grid .k{color:#888}
+.meta-grid code{background:#f5f5f5;border-radius:3px;padding:0 5px;font-size:12px}
+/* automaton graph */
+.graph-card{background:#fff;border-radius:10px;border:1px solid #e2e5ec;overflow:hidden;margin-bottom:0}
+.graph-header{display:flex;align-items:center;gap:10px;padding:12px 18px;
+  border-bottom:1px solid #f0f2f5;flex-wrap:wrap}
+.graph-title{font-weight:600;font-size:13px}
+.graph-sub{font-size:12px;color:#888}
+.graph-legend{margin-left:auto;display:flex;gap:12px;font-size:11px;color:#666;align-items:center}
+.gl{display:flex;align-items:center;gap:5px}
+.start-gl::before{content:"";display:inline-block;width:14px;height:14px;
+  border-radius:50%;border:2.5px solid #d97706;background:#fef3c7}
+.accept-gl::before{content:"";display:inline-block;width:14px;height:14px;
+  border-radius:50%;border:2px solid #059669;background:#d1fae5}
+.eps-gl::before{content:"";display:inline-block;width:22px;height:0;
+  border-top:2px dashed #9ca3af;margin-right:2px}
+.init-gl::before{content:"";display:inline-block;width:14px;height:14px;
+  border-radius:50%;border:2px solid #3b82f6;background:#dbeafe}
+.irid-gl::before{content:"";display:inline-block;width:14px;height:14px;
+  border-radius:50%;border:2.5px solid #3b82f6;background:#fef3c7}
+.frid-gl::before{content:"";display:inline-block;width:10px;height:10px;
+  border-radius:50%;border:2px solid #6b7280;background:#f9fafb;
+  box-shadow:0 0 0 2px #fff,0 0 0 4px #6b7280;margin:2px}
+.graph-body{padding:12px 16px;overflow-x:auto;background:#fafafa}
+.fa-svg{display:block;max-height:360px;width:100%}
+/* split bar */
+.split-bar{font-family:'SF Mono','Fira Code',monospace;font-size:22px;letter-spacing:.08em;
+  background:#fff;padding:14px 18px;border-radius:8px;border:1px solid #e2e5ec;
+  display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px}
+.chunk-seg{background:color-mix(in srgb,var(--cc) 12%,white);
+  border-bottom:3px solid var(--cc);padding:2px 3px 0;border-radius:3px 3px 0 0}
+.ch{display:inline-block}
+.cidx{font-size:9px;font-family:system-ui;font-weight:700;
+  color:var(--cc);margin-left:1px;vertical-align:super}
+/* pills */
+.pill{display:inline-block;background:#eef0fb;color:#3949ab;border-radius:4px;
+  padding:1px 6px;font-size:12px;font-family:monospace;margin:1px}
+.pill-eff{background:#fef3c7;color:#92400e;border:1px solid #fbbf24;
+  display:inline-block;border-radius:4px;padding:1px 6px;font-size:12px;font-family:monospace;margin:1px}
+.pill-acc{background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;font-weight:700;
+  display:inline-block;border-radius:4px;padding:1px 6px;font-size:12px;font-family:monospace;margin:1px}
+.empty{color:#bbb;font-style:italic;font-size:12px}
+/* group-state pills (RIDFA) */
+.gs-pill{display:inline-block;background:#f0f4ff;color:#1e40af;border-radius:4px;
+  padding:1px 7px;font-size:11px;font-family:monospace;margin:1px 2px;
+  border:1px solid #c7d2fe;white-space:nowrap}
+.gs-pill-hl{background:#fef3c7;color:#92400e;border-color:#fbbf24}
+.gs-pill-acc{background:#d1fae5;color:#065f46;border-color:#6ee7b7;font-weight:700}
+.gs-pill-dead{background:#f5f5f5;color:#9ca3af;border-color:#e5e7eb}
+.gs-pill-irid{background:#fef3c7;color:#92400e;border-color:#d97706;font-weight:600}
+.gs-set-wrap{font-family:monospace;font-size:13px;color:#6b7280;font-weight:600;padding:0 1px}
+/* CA cards */
+.ca-card{border:1px solid #e2e5ec;border-left:4px solid var(--cc);border-radius:8px;
+  background:#fff;margin-bottom:8px;overflow:hidden}
+.ca-card summary{display:flex;align-items:center;gap:10px;padding:10px 14px;
+  cursor:pointer;list-style:none;user-select:none}
+.ca-card summary::-webkit-details-marker{display:none}
+.ca-card summary::before{content:"▶";font-size:10px;color:#aaa;flex-shrink:0}
+.ca-card[open] summary::before{content:"▼"}
+.ca-id{font-weight:700;font-size:13px;min-width:32px}
+.ca-chunk{background:color-mix(in srgb,var(--cc) 10%,white);color:var(--cc);
+  border-radius:4px;padding:1px 8px;font-size:13px}
+.ca-pis{margin-left:auto;font-size:12px;color:#666}
+.ca-body{padding:12px 14px 16px;border-top:1px solid #f0f2f5}
+.section-label{font-size:12px;color:#888;margin-bottom:8px}
+.note{font-size:11px;color:#bbb}
+.map-tbl{border-collapse:collapse;font-size:13px;width:100%}
+.map-tbl th{color:#999;font-weight:500;padding:4px 8px;border-bottom:1px solid #f0f2f5;text-align:left}
+.map-tbl td{padding:3px 8px;vertical-align:top}
+.map-tbl .from{font-family:monospace;color:#3949ab;font-weight:600}
+.map-tbl .arr{color:#ccc;padding:0 4px}
+.pis-row{background:#fafbff}
+/* join table */
+.join-tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff;
+  border-radius:10px;overflow:hidden;border:1px solid #e2e5ec}
+.join-tbl th{background:#f7f8fa;padding:9px 14px;text-align:left;font-weight:600;
+  color:#555;border-bottom:2px solid #e2e5ec;white-space:normal;min-width:80px}
+.th-desc{font-weight:400;font-size:10px;color:#888;line-height:1.4}
+.join-tbl td{padding:9px 14px;border-bottom:1px solid #f0f2f5;vertical-align:top}
+.join-tbl tr:last-child td{border-bottom:none}
+.jchunk{white-space:nowrap}
+.cnum{display:inline-block;color:#fff;border-radius:50%;width:20px;height:20px;
+  text-align:center;line-height:20px;font-size:11px;font-weight:700;margin-right:6px}
+.jif{background:#f5f3ff}.jeff{background:#fffbeb}.jplas{background:#f0fdf4}
+.th-if{background:#f5f3ff!important}.th-eff{background:#fffbeb!important}.th-plas{background:#f0fdf4!important}
+/* transition count table */
+.tc-tbl tfoot td{background:#f7f8fa;font-weight:700;border-top:2px solid #e2e5ec}
+.tc-num{text-align:right;font-variant-numeric:tabular-nums;font-family:monospace}
+.tc-hi{font-weight:700;color:#1c1c2e}
+/* first-chunk annotations */
+.pis-note{font-size:10px;color:#888;font-style:italic;margin-left:6px;vertical-align:middle}
+.no-incoming{color:#9ca3af;font-weight:600;font-size:14px;vertical-align:middle}
+
+
+/* ── compare tab bar ─────────────────────────────────────────── */
+.cmp-wrap{
+  max-width:960px;margin:0 auto 20px;
+  font-family:system-ui,-apple-system,sans-serif;
+}
+.cmp-bar{
+  display:inline-flex;gap:3px;padding:4px;
+  background:#e4e7ee;border-radius:12px;
+  border:1px solid #d8dce6;box-shadow:inset 0 1px 2px rgba(0,0,0,.04);
+}
+.cmp-btn{
+  padding:9px 20px;font-size:13px;font-weight:600;line-height:1.2;
+  border:none;border-radius:9px;background:transparent;
+  cursor:pointer;color:#6b7280;
+  transition:color .18s,background .18s,box-shadow .18s;
+  white-space:nowrap;
+}
+.cmp-btn:hover:not(.active){color:#374151;background:rgba(255,255,255,.45)}
+.cmp-btn.active{
+  color:#1c1c2e;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.05);
+}
+.cmp-btn:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+.cmp-pane{display:none}
+.cmp-pane.active{display:block}
+
+</style>
+</head>
+<body>
+<header class="cmp-wrap">
+  <div class="cmp-bar" role="tablist" aria-label="Compare views">
+    <button class="cmp-btn active" role="tab" aria-selected="true"
+            data-cmp="dfa" onclick="cmpSwitch('dfa')">CSDPA — DFA</button>
+    <button class="cmp-btn" role="tab" aria-selected="false"
+            data-cmp="ridfa" onclick="cmpSwitch('ridfa')">Parallel RI-DFA</button>
+  </div>
+</header>
+
+<div id="cmp-dfa" class="cmp-pane active">
+<div class="page">
+
+<div class="card">
+  <div class="result-row"><span class="res-accept">ACCEPT</span></div>
+  <div class="meta-grid">
+    <span class="k">Mode</span>       <span><strong>CSDPA-DFA</strong></span>
+    <span class="k">Regex</span>      <span><code>(a|b)*abb</code></span>
+    <span class="k">Text</span>       <span><code>"aabbaababaabb"</code></span>
+    <span class="k">States</span>     <span>|Q<sub>nfa</sub>| = 14,  |Q<sub>dfa</sub>| = 5</span>
+    <span class="k">Accept</span>     <span>{4}</span>
+    <span class="k">Chunks</span>     <span>4</span>
+    <span class="k">Final PLAS</span> <span><span class="pill pill-acc">4</span></span>
+  </div>
+</div>
+
+
+<div class="graph-card">
+  <div class="graph-header">
+    <span class="graph-title">Thompson NFA</span>
+    <span class="graph-sub">|Q| = 14 · 14 states, 16 edges</span>
+    <span class="graph-legend"><span class="gl start-gl">start</span><span class="gl accept-gl">accept</span><span class="gl eps-gl">ε-transition</span></span>
+  </div>
+  <div class="graph-body"><svg class="fa-svg"
+ viewBox="0.00 0.00 1063.00 255.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 237)">
+<g id="node1" class="node">
+<title>__start__</title>
+</g>
+<g id="node8" class="node">
+<title>6</title>
+<ellipse fill="#fef3c7" stroke="#d97706" stroke-width="2.5" cx="63.72" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="63.72" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">6</text>
+</g>
+<g id="edge1" class="edge">
+<title>__start__&#45;&gt;6</title>
+<path fill="none" stroke="#d97706" d="M0.76,-27C1.78,-27 19.91,-27 36.3,-27"/>
+<polygon fill="#d97706" stroke="#d97706" points="36.09,-29.45 43.09,-27 36.09,-24.55 36.09,-29.45"/>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="232.72" cy="-201" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="232.72" y="-196.72" font-family="Helvetica,sans-Serif" font-size="12.00">0</text>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-201" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-196.72" font-family="Helvetica,sans-Serif" font-size="12.00">1</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M250.97,-201C262.61,-201 278.18,-201 291.28,-201"/>
+<polygon fill="black" stroke="black" points="290.94,-203.45 297.94,-201 290.94,-198.55 290.94,-203.45"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-203.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node7" class="node">
+<title>5</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="402.47" cy="-93" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="402.47" y="-88.72" font-family="Helvetica,sans-Serif" font-size="12.00">5</text>
+</g>
+<g id="edge3" class="edge">
+<title>1&#45;&gt;5</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M329.76,-186.88C344.02,-168.2 369.27,-135.15 385.69,-113.66"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="387.46,-115.38 389.76,-108.33 383.57,-112.4 387.46,-115.38"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-149.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="232.72" cy="-133" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="232.72" y="-128.72" font-family="Helvetica,sans-Serif" font-size="12.00">2</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-133" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-128.72" font-family="Helvetica,sans-Serif" font-size="12.00">3</text>
+</g>
+<g id="edge4" class="edge">
+<title>2&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M250.97,-133C262.61,-133 278.18,-133 291.28,-133"/>
+<polygon fill="black" stroke="black" points="290.94,-135.45 297.94,-133 290.94,-130.55 290.94,-135.45"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-135.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge5" class="edge">
+<title>3&#45;&gt;5</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M334.88,-125.29C347.2,-119.31 364.46,-110.94 378.32,-104.23"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="379.02,-106.61 384.25,-101.35 376.88,-102.2 379.02,-106.61"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-115.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="148.22" cy="-93" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="148.22" y="-88.72" font-family="Helvetica,sans-Serif" font-size="12.00">4</text>
+</g>
+<g id="edge6" class="edge">
+<title>4&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M160.01,-107.12C174.27,-125.8 199.52,-158.85 215.94,-180.34"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="213.82,-181.6 220.01,-185.67 217.71,-178.62 213.82,-181.6"/>
+<text xml:space="preserve" text-anchor="middle" x="190.47" y="-149.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge7" class="edge">
+<title>4&#45;&gt;2</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M165.13,-100.71C177.45,-106.69 194.71,-115.06 208.57,-121.77"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="207.13,-123.8 214.5,-124.65 209.27,-119.39 207.13,-123.8"/>
+<text xml:space="preserve" text-anchor="middle" x="190.47" y="-115.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge8" class="edge">
+<title>5&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M384.01,-93C340.32,-93 226.09,-93 174.8,-93"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="175.07,-90.55 168.07,-93 175.07,-95.45 175.07,-90.55"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-95.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node9" class="node">
+<title>7</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="486.97" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="486.97" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">7</text>
+</g>
+<g id="edge9" class="edge">
+<title>5&#45;&gt;7</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M417.09,-82.1C430.35,-71.5 450.65,-55.26 465.78,-43.15"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="467.21,-45.15 471.14,-38.86 464.15,-41.32 467.21,-45.15"/>
+<text xml:space="preserve" text-anchor="middle" x="444.72" y="-62.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge10" class="edge">
+<title>6&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M79.09,-38.5C92.38,-49.13 112.27,-65.04 127.13,-76.93"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="125.38,-78.67 132.38,-81.13 128.44,-74.84 125.38,-78.67"/>
+<text xml:space="preserve" text-anchor="middle" x="105.97" y="-62.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge11" class="edge">
+<title>6&#45;&gt;7</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M80.65,-18.46C96.91,-10.55 123.11,0 147.22,0 147.22,0 147.22,0 403.47,0 424.45,0 447.01,-7.99 463.23,-15.27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="461.9,-17.35 469.27,-18.11 463.98,-12.92 461.9,-17.35"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-2.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node10" class="node">
+<title>8</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="571.47" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="571.47" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">8</text>
+</g>
+<g id="edge12" class="edge">
+<title>7&#45;&gt;8</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M505.47,-27C516.84,-27 531.87,-27 544.62,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="544.49,-29.45 551.49,-27 544.49,-24.55 544.49,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="529.22" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node11" class="node">
+<title>9</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="656.72" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="656.72" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">9</text>
+</g>
+<g id="edge13" class="edge">
+<title>8&#45;&gt;9</title>
+<path fill="none" stroke="black" d="M589.72,-27C601.36,-27 616.93,-27 630.03,-27"/>
+<polygon fill="black" stroke="black" points="629.69,-29.45 636.69,-27 629.69,-24.55 629.69,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="614.09" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node12" class="node">
+<title>10</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="741.98" cy="-27" rx="18.76" ry="18.76"/>
+<text xml:space="preserve" text-anchor="middle" x="741.98" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">10</text>
+</g>
+<g id="edge14" class="edge">
+<title>9&#45;&gt;10</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M674.97,-27C686.35,-27 701.48,-27 714.38,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="714.38,-29.45 721.38,-27 714.38,-24.55 714.38,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="698.97" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node13" class="node">
+<title>11</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="828" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="828" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">11</text>
+</g>
+<g id="edge15" class="edge">
+<title>10&#45;&gt;11</title>
+<path fill="none" stroke="black" d="M761.21,-27C772.9,-27 788.24,-27 801.17,-27"/>
+<polygon fill="black" stroke="black" points="801.15,-29.45 808.15,-27 801.15,-24.55 801.15,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="785.37" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node14" class="node">
+<title>12</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="913.26" cy="-27" rx="18.76" ry="18.76"/>
+<text xml:space="preserve" text-anchor="middle" x="913.26" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">12</text>
+</g>
+<g id="edge16" class="edge">
+<title>11&#45;&gt;12</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M846.25,-27C857.63,-27 872.76,-27 885.66,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="885.65,-29.45 892.65,-27 885.65,-24.55 885.65,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="870.25" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node15" class="node">
+<title>13</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.8" cx="1004.03" cy="-27" rx="18.76" ry="18.76"/>
+<ellipse fill="none" stroke="#6b7280" stroke-width="1.8" cx="1004.03" cy="-27" rx="22.76" ry="22.76"/>
+<text xml:space="preserve" text-anchor="middle" x="1004.03" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">13</text>
+</g>
+<g id="edge17" class="edge">
+<title>12&#45;&gt;13</title>
+<path fill="none" stroke="black" d="M932.22,-27C943.69,-27 958.87,-27 972.22,-27"/>
+<polygon fill="black" stroke="black" points="972.17,-29.45 979.17,-27 972.17,-24.55 972.17,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="956.65" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+<div class="graph-card">
+  <div class="graph-header">
+    <span class="graph-title">Powerset DFA</span>
+    <span class="graph-sub">|Q| = 5 · 5 states, 10 edges</span>
+    <span class="graph-legend"><span class="gl start-gl">start</span><span class="gl accept-gl">accept</span></span>
+  </div>
+  <div class="graph-body"><svg class="fa-svg"
+ viewBox="0.00 0.00 467.00 218.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 200)">
+<g id="node1" class="node">
+<title>__start__</title>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#fef3c7" stroke="#d97706" stroke-width="2.5" cx="63.72" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="63.72" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">0</text>
+</g>
+<g id="edge1" class="edge">
+<title>__start__&#45;&gt;0</title>
+<path fill="none" stroke="#d97706" d="M0.76,-27C1.78,-27 19.91,-27 36.3,-27"/>
+<polygon fill="#d97706" stroke="#d97706" points="36.09,-29.45 43.09,-27 36.09,-24.55 36.09,-29.45"/>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="148.97" cy="-120" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="148.97" y="-115.72" font-family="Helvetica,sans-Serif" font-size="12.00">1</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M77,-40.72C91.18,-56.56 114.6,-82.73 130.63,-100.63"/>
+<polygon fill="black" stroke="black" points="128.67,-102.11 135.17,-105.7 132.32,-98.85 128.67,-102.11"/>
+<text xml:space="preserve" text-anchor="middle" x="106.35" y="-78.79" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="412.72" cy="-66" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="412.72" y="-61.73" font-family="Helvetica,sans-Serif" font-size="12.00">2</text>
+</g>
+<g id="edge3" class="edge">
+<title>0&#45;&gt;2</title>
+<path fill="none" stroke="black" d="M80.8,-18.46C97.22,-10.55 123.66,0 147.97,0 147.97,0 147.97,0 324.47,0 354.71,0 381.09,-25.53 396.71,-44.84"/>
+<polygon fill="black" stroke="black" points="394.61,-46.13 400.84,-50.16 398.48,-43.13 394.61,-46.13"/>
+<text xml:space="preserve" text-anchor="middle" x="234.22" y="-2.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge4" class="edge">
+<title>1&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M142.45,-137.16C139.18,-152.97 141.35,-170 148.97,-170 155.28,-170 157.85,-158.32 156.69,-145.33"/>
+<polygon fill="black" stroke="black" points="159.15,-145.23 155.71,-138.66 154.31,-145.94 159.15,-145.23"/>
+<text xml:space="preserve" text-anchor="middle" x="148.97" y="-172.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="234.22" cy="-133" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="234.22" y="-128.72" font-family="Helvetica,sans-Serif" font-size="12.00">3</text>
+</g>
+<g id="edge5" class="edge">
+<title>1&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M165.99,-126.63C172.93,-129.17 181.22,-131.74 188.97,-133 195.02,-133.98 201.59,-134.35 207.78,-134.4"/>
+<polygon fill="black" stroke="black" points="207.41,-136.85 214.37,-134.3 207.34,-131.95 207.41,-136.85"/>
+<text xml:space="preserve" text-anchor="middle" x="191.6" y="-136.14" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge6" class="edge">
+<title>2&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M394.29,-68.11C359.93,-72.45 281.13,-83.32 216.22,-99 202.08,-102.42 186.56,-107.27 174.1,-111.46"/>
+<polygon fill="black" stroke="black" points="173.66,-109.02 167.83,-113.6 175.25,-113.65 173.66,-109.02"/>
+<text xml:space="preserve" text-anchor="middle" x="276.85" y="-88.95" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge7" class="edge">
+<title>2&#45;&gt;2</title>
+<path fill="none" stroke="black" d="M406.2,-83.16C402.93,-98.97 405.1,-116 412.72,-116 419.03,-116 421.6,-104.32 420.44,-91.33"/>
+<polygon fill="black" stroke="black" points="422.9,-91.23 419.46,-84.66 418.06,-91.94 422.9,-91.23"/>
+<text xml:space="preserve" text-anchor="middle" x="412.72" y="-118.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge8" class="edge">
+<title>3&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M217.29,-125.35C210.37,-122.43 202.07,-119.46 194.22,-118 188.19,-116.88 181.62,-116.65 175.44,-116.87"/>
+<polygon fill="black" stroke="black" points="175.66,-114.4 168.84,-117.3 175.98,-119.29 175.66,-114.4"/>
+<text xml:space="preserve" text-anchor="middle" x="191.6" y="-120.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.8" cx="323.47" cy="-137" rx="18" ry="18"/>
+<ellipse fill="none" stroke="#6b7280" stroke-width="1.8" cx="323.47" cy="-137" rx="22" ry="22"/>
+<text xml:space="preserve" text-anchor="middle" x="323.47" y="-132.72" font-family="Helvetica,sans-Serif" font-size="12.00">4</text>
+</g>
+<g id="edge9" class="edge">
+<title>3&#45;&gt;4</title>
+<path fill="none" stroke="black" d="M252.46,-133.79C263.78,-134.31 278.91,-135 292.2,-135.61"/>
+<polygon fill="black" stroke="black" points="292,-138.06 299.1,-135.93 292.22,-133.16 292,-138.06"/>
+<text xml:space="preserve" text-anchor="middle" x="276.85" y="-137.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge10" class="edge">
+<title>4&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M303.81,-148.12C282.72,-159.32 247.25,-174.02 216.22,-167 197.48,-162.76 179.92,-149.72 167.6,-138.45"/>
+<polygon fill="black" stroke="black" points="169.5,-136.88 162.74,-133.82 166.11,-140.42 169.5,-136.88"/>
+<text xml:space="preserve" text-anchor="middle" x="234.22" y="-171.33" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge11" class="edge">
+<title>4&#45;&gt;2</title>
+<path fill="none" stroke="black" d="M341.29,-123.31C355.64,-111.64 376.29,-94.83 391.52,-82.44"/>
+<polygon fill="black" stroke="black" points="393.04,-84.36 396.93,-78.04 389.95,-80.56 393.04,-84.36"/>
+<text xml:space="preserve" text-anchor="middle" x="370.1" y="-104" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+
+<div>
+  <h2>Chunk Split</h2>
+  <div class="split-bar"><span class="chunk-seg" style="--cc:#4e79a7"><span class="ch">a</span><span class="ch">a</span><span class="ch">b</span><span class="ch">b</span><sup class="cidx">1</sup></span><span class="chunk-seg" style="--cc:#f28e2b"><span class="ch">a</span><span class="ch">a</span><span class="ch">b</span><sup class="cidx">2</sup></span><span class="chunk-seg" style="--cc:#59a14f"><span class="ch">a</span><span class="ch">b</span><span class="ch">a</span><sup class="cidx">3</sup></span><span class="chunk-seg" style="--cc:#e15759"><span class="ch">a</span><span class="ch">b</span><span class="ch">b</span><sup class="cidx">4</sup></span></div>
+</div>
+
+
+<div>
+  <h2>Transition counts &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">reach phase — character-processing steps</span></h2>
+  <table class="join-tbl tc-tbl">
+    <thead>
+      <tr>
+        <th>Chunk automaton</th>
+        <th>Starting states</th>
+        <th>Chunk length</th>
+        <th class="th-plas">Transitions</th>
+      </tr>
+    </thead>
+    <tbody>
+<tr>
+  <td><span class="cnum" style="background:#4e79a7">1</span>
+      <code class="ca-chunk" style="--cc:#4e79a7">"aabb"</code></td>
+  <td class="tc-num">1 <span class="pis-note">(q₀ only)</span></td>
+  <td class="tc-num">4</td>
+  <td class="tc-num tc-hi">4</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#f28e2b">2</span>
+      <code class="ca-chunk" style="--cc:#f28e2b">"aab"</code></td>
+  <td class="tc-num">5 <span class="pis-note">(all 5 states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">15</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#59a14f">3</span>
+      <code class="ca-chunk" style="--cc:#59a14f">"aba"</code></td>
+  <td class="tc-num">5 <span class="pis-note">(all 5 states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">15</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#e15759">4</span>
+      <code class="ca-chunk" style="--cc:#e15759">"abb"</code></td>
+  <td class="tc-num">5 <span class="pis-note">(all 5 states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">15</td>
+</tr></tbody>
+    <tfoot>
+      <tr class="tc-total">
+        <td colspan="3">Total (CSDPA reach phase)</td>
+        <td class="tc-num tc-hi">49</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+<div>
+  <h2>Reach Phase &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">parallel — one thread per chunk</span></h2>
+  
+<details class="ca-card" style="--cc:#4e79a7">
+  <summary>
+    <span class="ca-id">CA1</span>
+    <code class="ca-chunk">"aabb"</code>
+    <span class="ca-pis">PIS = <span class="pill">0</span><span class="pis-note">start state q₀</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>1</sub> mapping
+      <span class="note">(shaded = start-state row)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from q</th><th></th><th>to states</th></tr></thead>
+      <tbody><tr class="mrow pis-row"><td class="from">0</td><td class="arr">→</td><td><span class="pill">4</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#f28e2b">
+  <summary>
+    <span class="ca-id">CA2</span>
+    <code class="ca-chunk">"aab"</code>
+    <span class="ca-pis">PIS = <span class="pill">0</span><span class="pill">1</span><span class="pill">2</span><span class="pill">3</span><span class="pill">4</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>2</sub> mapping
+      <span class="note">(shaded = states in PIS)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from q</th><th></th><th>to states</th></tr></thead>
+      <tbody><tr class="mrow pis-row"><td class="from">0</td><td class="arr">→</td><td><span class="pill">3</span></td></tr><tr class="mrow pis-row"><td class="from">1</td><td class="arr">→</td><td><span class="pill">3</span></td></tr><tr class="mrow pis-row"><td class="from">2</td><td class="arr">→</td><td><span class="pill">3</span></td></tr><tr class="mrow pis-row"><td class="from">3</td><td class="arr">→</td><td><span class="pill">3</span></td></tr><tr class="mrow pis-row"><td class="from">4</td><td class="arr">→</td><td><span class="pill">3</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#59a14f">
+  <summary>
+    <span class="ca-id">CA3</span>
+    <code class="ca-chunk">"aba"</code>
+    <span class="ca-pis">PIS = <span class="pill">0</span><span class="pill">1</span><span class="pill">2</span><span class="pill">3</span><span class="pill">4</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>3</sub> mapping
+      <span class="note">(shaded = states in PIS)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from q</th><th></th><th>to states</th></tr></thead>
+      <tbody><tr class="mrow pis-row"><td class="from">0</td><td class="arr">→</td><td><span class="pill">1</span></td></tr><tr class="mrow pis-row"><td class="from">1</td><td class="arr">→</td><td><span class="pill">1</span></td></tr><tr class="mrow pis-row"><td class="from">2</td><td class="arr">→</td><td><span class="pill">1</span></td></tr><tr class="mrow pis-row"><td class="from">3</td><td class="arr">→</td><td><span class="pill">1</span></td></tr><tr class="mrow pis-row"><td class="from">4</td><td class="arr">→</td><td><span class="pill">1</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#e15759">
+  <summary>
+    <span class="ca-id">CA4</span>
+    <code class="ca-chunk">"abb"</code>
+    <span class="ca-pis">PIS = <span class="pill">0</span><span class="pill">1</span><span class="pill">2</span><span class="pill">3</span><span class="pill">4</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>4</sub> mapping
+      <span class="note">(shaded = states in PIS)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from q</th><th></th><th>to states</th></tr></thead>
+      <tbody><tr class="mrow pis-row"><td class="from">0</td><td class="arr">→</td><td><span class="pill">4</span></td></tr><tr class="mrow pis-row"><td class="from">1</td><td class="arr">→</td><td><span class="pill">4</span></td></tr><tr class="mrow pis-row"><td class="from">2</td><td class="arr">→</td><td><span class="pill">4</span></td></tr><tr class="mrow pis-row"><td class="from">3</td><td class="arr">→</td><td><span class="pill">4</span></td></tr><tr class="mrow pis-row"><td class="from">4</td><td class="arr">→</td><td><span class="pill">4</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+</div>
+
+<div>
+  <h2>Join Phase &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">serial left-to-right</span></h2>
+  <table class="join-tbl">
+    <thead>
+      <tr>
+        <th>Chunk</th>
+        <th>PIS<br><span class="th-desc">domain of λ</span></th>
+        <th>Incoming PLAS<br><span class="th-desc">I₁ for chunk 1</span></th>
+        <th class="th-eff">Effective<br><span class="th-desc">PLAS ∩ PIS</span></th>
+        <th class="th-plas">PLAS out</th>
+      </tr></thead>
+    <tbody>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#4e79a7">1</span>
+    <code>"aabb"</code>
+  </td>
+  <td class="jpis"><span class="pill pill-eff">0</span></td>
+  <td class="jinc"><span class="no-incoming">∅</span><span class="pis-note"> — no preceding chunk</span></td>
+  <td class="jeff"><span class="pill pill-eff">0</span></td>
+  <td class="jplas"><span class="pill pill-acc">4</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#f28e2b">2</span>
+    <code>"aab"</code>
+  </td>
+  <td class="jpis"><span class="pill">0</span><span class="pill">1</span><span class="pill">2</span><span class="pill">3</span><span class="pill pill-eff">4</span></td>
+  <td class="jinc"><span class="pill pill-eff">4</span></td>
+  <td class="jeff"><span class="pill pill-eff">4</span></td>
+  <td class="jplas"><span class="pill">3</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#59a14f">3</span>
+    <code>"aba"</code>
+  </td>
+  <td class="jpis"><span class="pill">0</span><span class="pill">1</span><span class="pill">2</span><span class="pill pill-eff">3</span><span class="pill">4</span></td>
+  <td class="jinc"><span class="pill pill-eff">3</span></td>
+  <td class="jeff"><span class="pill pill-eff">3</span></td>
+  <td class="jplas"><span class="pill">1</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#e15759">4</span>
+    <code>"abb"</code>
+  </td>
+  <td class="jpis"><span class="pill">0</span><span class="pill pill-eff">1</span><span class="pill">2</span><span class="pill">3</span><span class="pill">4</span></td>
+  <td class="jinc"><span class="pill pill-eff">1</span></td>
+  <td class="jeff"><span class="pill pill-eff">1</span></td>
+  <td class="jplas"><span class="pill pill-acc">4</span></td>
+</tr></tbody>
+  </table>
+</div>
+
+</div>
+</div>
+
+<div id="cmp-ridfa" class="cmp-pane">
+<div class="page">
+
+<div class="card">
+  <div class="result-row"><span class="res-accept">ACCEPT</span></div>
+  <div class="meta-grid">
+    <span class="k">Mode</span>       <span><strong>CSDPA-RIDFA</strong></span>
+    <span class="k">Regex</span>      <span><code>(a|b)*abb</code></span>
+    <span class="k">Text</span>       <span><code>"aabbaababaabb"</code></span>
+    <span class="k">States</span>     <span>|Q<sub>N</sub>| = 14</span>
+    <span class="k">Accept</span>     <span>NFA state 13</span>
+    <span class="k">Chunks</span>     <span>4</span>
+    <span class="k">Final PLAS</span> <span><span class="gs-pill">{0,2,3,4,5,7,8}</span><span class="gs-pill gs-pill-acc">{13}</span><span class="gs-pill gs-pill-acc">{0,2,3,4,5,7,8,13}</span></span>
+  </div>
+</div>
+
+
+<div class="graph-card">
+  <div class="graph-header">
+    <span class="graph-title">Thompson NFA</span>
+    <span class="graph-sub">|Q| = 14 · 14 states, 16 edges</span>
+    <span class="graph-legend"><span class="gl start-gl">start</span><span class="gl accept-gl">accept</span><span class="gl eps-gl">ε-transition</span></span>
+  </div>
+  <div class="graph-body"><svg class="fa-svg"
+ viewBox="0.00 0.00 1063.00 255.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 237)">
+<g id="node1" class="node">
+<title>__start__</title>
+</g>
+<g id="node8" class="node">
+<title>6</title>
+<ellipse fill="#fef3c7" stroke="#d97706" stroke-width="2.5" cx="63.72" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="63.72" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">6</text>
+</g>
+<g id="edge1" class="edge">
+<title>__start__&#45;&gt;6</title>
+<path fill="none" stroke="#d97706" d="M0.76,-27C1.78,-27 19.91,-27 36.3,-27"/>
+<polygon fill="#d97706" stroke="#d97706" points="36.09,-29.45 43.09,-27 36.09,-24.55 36.09,-29.45"/>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="232.72" cy="-201" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="232.72" y="-196.72" font-family="Helvetica,sans-Serif" font-size="12.00">0</text>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-201" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-196.72" font-family="Helvetica,sans-Serif" font-size="12.00">1</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M250.97,-201C262.61,-201 278.18,-201 291.28,-201"/>
+<polygon fill="black" stroke="black" points="290.94,-203.45 297.94,-201 290.94,-198.55 290.94,-203.45"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-203.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node7" class="node">
+<title>5</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="402.47" cy="-93" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="402.47" y="-88.72" font-family="Helvetica,sans-Serif" font-size="12.00">5</text>
+</g>
+<g id="edge3" class="edge">
+<title>1&#45;&gt;5</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M329.76,-186.88C344.02,-168.2 369.27,-135.15 385.69,-113.66"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="387.46,-115.38 389.76,-108.33 383.57,-112.4 387.46,-115.38"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-149.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="232.72" cy="-133" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="232.72" y="-128.72" font-family="Helvetica,sans-Serif" font-size="12.00">2</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="317.97" cy="-133" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="317.97" y="-128.72" font-family="Helvetica,sans-Serif" font-size="12.00">3</text>
+</g>
+<g id="edge4" class="edge">
+<title>2&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M250.97,-133C262.61,-133 278.18,-133 291.28,-133"/>
+<polygon fill="black" stroke="black" points="290.94,-135.45 297.94,-133 290.94,-130.55 290.94,-135.45"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-135.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge5" class="edge">
+<title>3&#45;&gt;5</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M334.88,-125.29C347.2,-119.31 364.46,-110.94 378.32,-104.23"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="379.02,-106.61 384.25,-101.35 376.88,-102.2 379.02,-106.61"/>
+<text xml:space="preserve" text-anchor="middle" x="360.22" y="-115.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="148.22" cy="-93" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="148.22" y="-88.72" font-family="Helvetica,sans-Serif" font-size="12.00">4</text>
+</g>
+<g id="edge6" class="edge">
+<title>4&#45;&gt;0</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M160.01,-107.12C174.27,-125.8 199.52,-158.85 215.94,-180.34"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="213.82,-181.6 220.01,-185.67 217.71,-178.62 213.82,-181.6"/>
+<text xml:space="preserve" text-anchor="middle" x="190.47" y="-149.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge7" class="edge">
+<title>4&#45;&gt;2</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M165.13,-100.71C177.45,-106.69 194.71,-115.06 208.57,-121.77"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="207.13,-123.8 214.5,-124.65 209.27,-119.39 207.13,-123.8"/>
+<text xml:space="preserve" text-anchor="middle" x="190.47" y="-115.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge8" class="edge">
+<title>5&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M384.01,-93C340.32,-93 226.09,-93 174.8,-93"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="175.07,-90.55 168.07,-93 175.07,-95.45 175.07,-90.55"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-95.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node9" class="node">
+<title>7</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="486.97" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="486.97" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">7</text>
+</g>
+<g id="edge9" class="edge">
+<title>5&#45;&gt;7</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M417.09,-82.1C430.35,-71.5 450.65,-55.26 465.78,-43.15"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="467.21,-45.15 471.14,-38.86 464.15,-41.32 467.21,-45.15"/>
+<text xml:space="preserve" text-anchor="middle" x="444.72" y="-62.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge10" class="edge">
+<title>6&#45;&gt;4</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M79.09,-38.5C92.38,-49.13 112.27,-65.04 127.13,-76.93"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="125.38,-78.67 132.38,-81.13 128.44,-74.84 125.38,-78.67"/>
+<text xml:space="preserve" text-anchor="middle" x="105.97" y="-62.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="edge11" class="edge">
+<title>6&#45;&gt;7</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M80.65,-18.46C96.91,-10.55 123.11,0 147.22,0 147.22,0 147.22,0 403.47,0 424.45,0 447.01,-7.99 463.23,-15.27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="461.9,-17.35 469.27,-18.11 463.98,-12.92 461.9,-17.35"/>
+<text xml:space="preserve" text-anchor="middle" x="275.34" y="-2.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node10" class="node">
+<title>8</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="571.47" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="571.47" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">8</text>
+</g>
+<g id="edge12" class="edge">
+<title>7&#45;&gt;8</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M505.47,-27C516.84,-27 531.87,-27 544.62,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="544.49,-29.45 551.49,-27 544.49,-24.55 544.49,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="529.22" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node11" class="node">
+<title>9</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="656.72" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="656.72" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">9</text>
+</g>
+<g id="edge13" class="edge">
+<title>8&#45;&gt;9</title>
+<path fill="none" stroke="black" d="M589.72,-27C601.36,-27 616.93,-27 630.03,-27"/>
+<polygon fill="black" stroke="black" points="629.69,-29.45 636.69,-27 629.69,-24.55 629.69,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="614.09" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node12" class="node">
+<title>10</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="741.98" cy="-27" rx="18.76" ry="18.76"/>
+<text xml:space="preserve" text-anchor="middle" x="741.98" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">10</text>
+</g>
+<g id="edge14" class="edge">
+<title>9&#45;&gt;10</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M674.97,-27C686.35,-27 701.48,-27 714.38,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="714.38,-29.45 721.38,-27 714.38,-24.55 714.38,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="698.97" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node13" class="node">
+<title>11</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="828" cy="-27" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="828" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">11</text>
+</g>
+<g id="edge15" class="edge">
+<title>10&#45;&gt;11</title>
+<path fill="none" stroke="black" d="M761.21,-27C772.9,-27 788.24,-27 801.17,-27"/>
+<polygon fill="black" stroke="black" points="801.15,-29.45 808.15,-27 801.15,-24.55 801.15,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="785.37" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node14" class="node">
+<title>12</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="913.26" cy="-27" rx="18.76" ry="18.76"/>
+<text xml:space="preserve" text-anchor="middle" x="913.26" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">12</text>
+</g>
+<g id="edge16" class="edge">
+<title>11&#45;&gt;12</title>
+<path fill="none" stroke="#9ca3af" stroke-dasharray="5,2" d="M846.25,-27C857.63,-27 872.76,-27 885.66,-27"/>
+<polygon fill="#9ca3af" stroke="#9ca3af" points="885.65,-29.45 892.65,-27 885.65,-24.55 885.65,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="870.25" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#9ca3af">ε</text>
+</g>
+<g id="node15" class="node">
+<title>13</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.8" cx="1004.03" cy="-27" rx="18.76" ry="18.76"/>
+<ellipse fill="none" stroke="#6b7280" stroke-width="1.8" cx="1004.03" cy="-27" rx="22.76" ry="22.76"/>
+<text xml:space="preserve" text-anchor="middle" x="1004.03" y="-22.73" font-family="Helvetica,sans-Serif" font-size="12.00">13</text>
+</g>
+<g id="edge17" class="edge">
+<title>12&#45;&gt;13</title>
+<path fill="none" stroke="black" d="M932.22,-27C943.69,-27 958.87,-27 972.22,-27"/>
+<polygon fill="black" stroke="black" points="972.17,-29.45 979.17,-27 972.17,-24.55 972.17,-29.45"/>
+<text xml:space="preserve" text-anchor="middle" x="956.65" y="-29.5" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+</g>
+</svg></div>
+</div>
+<div class="graph-card">
+  <div class="graph-header">
+    <span class="graph-title">RI-DFA</span>
+    <span class="graph-sub">|P| = 17,  |I<sup>B</sup>| = 14 · 17 states, 24 edges</span>
+    <span class="graph-legend"><span class="gl irid-gl">I<sup>RID</sup> ⊆ I<sup>B</sup></span><span class="gl init-gl">I<sup>B</sup></span><span class="gl frid-gl">F<sup>RID</sup> (double)</span></span>
+  </div>
+  <div class="graph-body"><svg class="fa-svg"
+ viewBox="0.00 0.00 1012.00 764.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 745.69)">
+<g id="node1" class="node">
+<title>__start__</title>
+</g>
+<g id="node8" class="node">
+<title>6</title>
+<ellipse fill="#fef3c7" stroke="#3b82f6" stroke-width="2.5" cx="168.98" cy="-50.25" rx="50.25" ry="50.25"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-45.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,4,6,7,8}</text>
+</g>
+<g id="edge1" class="edge">
+<title>__start__&#45;&gt;6</title>
+<path fill="none" stroke="#d97706" d="M32.74,-50.25C34.94,-50.25 73.78,-50.25 109.27,-50.25"/>
+<polygon fill="#d97706" stroke="#d97706" points="109.21,-52.7 116.21,-50.25 109.21,-47.8 109.21,-52.7"/>
+</g>
+<g id="node2" class="node">
+<title>0</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="31.64" cy="-467.25" rx="19.24" ry="19.24"/>
+<text xml:space="preserve" text-anchor="middle" x="31.64" y="-462.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0}</text>
+</g>
+<g id="node3" class="node">
+<title>1</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="168.98" cy="-467.25" rx="56.45" ry="56.45"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-462.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,1,2,4,5,7,8}</text>
+</g>
+<g id="edge2" class="edge">
+<title>0&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M51.75,-467.25C65.39,-467.25 84.61,-467.25 103.49,-467.25"/>
+<polygon fill="black" stroke="black" points="103.32,-469.7 110.32,-467.25 103.32,-464.8 103.32,-469.7"/>
+<text xml:space="preserve" text-anchor="middle" x="87.91" y="-469.75" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node5" class="node">
+<title>3</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="331.13" cy="-296.25" rx="56.45" ry="56.45"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-291.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,3,4,5,7,8}</text>
+</g>
+<g id="edge4" class="edge">
+<title>1&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M208.34,-426.29C231.73,-401.31 261.7,-369.31 286.06,-343.3"/>
+<polygon fill="black" stroke="black" points="287.77,-345.06 290.77,-338.27 284.2,-341.71 287.77,-345.06"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-384.25" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node16" class="node">
+<title>14</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="509.97" cy="-182.25" rx="73.14" ry="73.14"/>
+<text xml:space="preserve" text-anchor="middle" x="509.97" y="-177.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,1,2,4,5,7,8,9,10}</text>
+</g>
+<g id="edge3" class="edge">
+<title>1&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M225.87,-461.08C273.34,-453.34 341,-436.14 387.57,-398.25 431.83,-362.25 462.81,-305.58 482.39,-259.32"/>
+<polygon fill="black" stroke="black" points="484.55,-260.5 484.97,-253.09 480.03,-258.62 484.55,-260.5"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-452.69" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node4" class="node">
+<title>2</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="168.98" cy="-359.25" rx="19.24" ry="19.24"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-354.97" font-family="Helvetica,sans-Serif" font-size="12.00">{2}</text>
+</g>
+<g id="edge5" class="edge">
+<title>2&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M187.73,-352.26C207.62,-344.44 240.92,-331.34 270.32,-319.77"/>
+<polygon fill="black" stroke="black" points="271.07,-322.11 276.69,-317.27 269.28,-317.55 271.07,-322.11"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-330.25" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge7" class="edge">
+<title>3&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M315.93,-351.09C315.85,-369.72 320.91,-384.69 331.13,-384.69 339.74,-384.69 344.7,-374.03 345.99,-359.51"/>
+<polygon fill="black" stroke="black" points="348.43,-359.7 346.26,-352.61 343.53,-359.5 348.43,-359.7"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-387.19" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge6" class="edge">
+<title>3&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M379.05,-266C397.99,-253.79 420.21,-239.46 440.87,-226.14"/>
+<polygon fill="black" stroke="black" points="441.98,-228.34 446.54,-222.49 439.32,-224.23 441.98,-228.34"/>
+<text xml:space="preserve" text-anchor="middle" x="412.2" y="-248.57" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node6" class="node">
+<title>4</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="31.64" cy="-340.25" rx="31.64" ry="31.64"/>
+<text xml:space="preserve" text-anchor="middle" x="31.64" y="-335.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,4}</text>
+</g>
+<g id="edge8" class="edge">
+<title>4&#45;&gt;1</title>
+<path fill="none" stroke="black" d="M55.6,-361.79C73.39,-378.48 98.63,-402.17 120.69,-422.87"/>
+<polygon fill="black" stroke="black" points="118.93,-424.58 125.71,-427.58 122.28,-421 118.93,-424.58"/>
+<text xml:space="preserve" text-anchor="middle" x="87.91" y="-394.87" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge9" class="edge">
+<title>4&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M61.71,-327.98C76.63,-322.22 95.27,-315.84 112.53,-312.25 163.4,-301.66 222.22,-297.82 265.87,-296.54"/>
+<polygon fill="black" stroke="black" points="265.67,-299 272.6,-296.37 265.54,-294.1 265.67,-299"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-314.75" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node7" class="node">
+<title>5</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="168.98" cy="-182.25" rx="50.25" ry="50.25"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-177.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,4,5,7,8}</text>
+</g>
+<g id="edge11" class="edge">
+<title>5&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M210.39,-211.01C230.8,-225.54 255.8,-243.34 277.67,-258.91"/>
+<polygon fill="black" stroke="black" points="275.99,-260.72 283.12,-262.78 278.83,-256.73 275.99,-260.72"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-241.75" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge10" class="edge">
+<title>5&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M219.64,-182.25C274.39,-182.25 363.32,-182.25 428.15,-182.25"/>
+<polygon fill="black" stroke="black" points="427.82,-184.7 434.82,-182.25 427.82,-179.8 427.82,-184.7"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-184.75" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="edge13" class="edge">
+<title>6&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M203.72,-88.07C211.19,-97.06 218.83,-106.8 225.43,-116.25 250.64,-152.36 252.54,-164.17 274.68,-202.25 281.92,-214.71 289.76,-228.06 297.19,-240.68"/>
+<polygon fill="black" stroke="black" points="295.08,-241.92 300.75,-246.71 299.3,-239.43 295.08,-241.92"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-162.48" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge12" class="edge">
+<title>6&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M216.76,-68.46C272.81,-90.29 367.45,-127.14 433.8,-152.98"/>
+<polygon fill="black" stroke="black" points="432.52,-155.11 439.93,-155.36 434.3,-150.54 432.52,-155.11"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-136.16" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node9" class="node">
+<title>7</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="31.64" cy="-702.25" rx="25.44" ry="25.44"/>
+<text xml:space="preserve" text-anchor="middle" x="31.64" y="-697.97" font-family="Helvetica,sans-Serif" font-size="12.00">{7,8}</text>
+</g>
+<g id="node11" class="node">
+<title>9</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="168.98" cy="-664.25" rx="29.73" ry="29.73"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-659.97" font-family="Helvetica,sans-Serif" font-size="12.00">{9,10}</text>
+</g>
+<g id="edge14" class="edge">
+<title>7&#45;&gt;9</title>
+<path fill="none" stroke="black" d="M56.84,-695.45C77.65,-689.61 107.98,-681.09 131.69,-674.43"/>
+<polygon fill="black" stroke="black" points="132.25,-676.82 138.33,-672.57 130.92,-672.11 132.25,-676.82"/>
+<text xml:space="preserve" text-anchor="middle" x="87.91" y="-689.15" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node10" class="node">
+<title>8</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="31.64" cy="-625.25" rx="19.24" ry="19.24"/>
+<text xml:space="preserve" text-anchor="middle" x="31.64" y="-620.97" font-family="Helvetica,sans-Serif" font-size="12.00">{8}</text>
+</g>
+<g id="edge15" class="edge">
+<title>8&#45;&gt;9</title>
+<path fill="none" stroke="black" d="M50.61,-630.42C71.21,-636.36 105.48,-646.24 131.69,-653.79"/>
+<polygon fill="black" stroke="black" points="130.68,-656.05 138.09,-655.63 132.04,-651.34 130.68,-656.05"/>
+<text xml:space="preserve" text-anchor="middle" x="87.91" y="-643.75" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node13" class="node">
+<title>11</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="331.13" cy="-632.25" rx="33.07" ry="33.07"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-627.97" font-family="Helvetica,sans-Serif" font-size="12.00">{11,12}</text>
+</g>
+<g id="edge16" class="edge">
+<title>9&#45;&gt;11</title>
+<path fill="none" stroke="black" d="M198.98,-658.45C224.41,-653.37 261.64,-645.93 289.94,-640.28"/>
+<polygon fill="black" stroke="black" points="290.17,-642.73 296.56,-638.95 289.21,-637.92 290.17,-642.73"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-650.75" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node12" class="node">
+<title>10</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="168.98" cy="-579.25" rx="23.53" ry="23.53"/>
+<text xml:space="preserve" text-anchor="middle" x="168.98" y="-574.97" font-family="Helvetica,sans-Serif" font-size="12.00">{10}</text>
+</g>
+<g id="edge17" class="edge">
+<title>10&#45;&gt;11</title>
+<path fill="none" stroke="black" d="M191.91,-586.5C217.31,-594.91 259.65,-608.92 290.78,-619.22"/>
+<polygon fill="black" stroke="black" points="289.99,-621.54 297.4,-621.42 291.53,-616.89 289.99,-621.54"/>
+<text xml:space="preserve" text-anchor="middle" x="250.05" y="-608.25" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node15" class="node">
+<title>13</title>
+<ellipse fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8" cx="509.97" cy="-567.25" rx="23.53" ry="23.53"/>
+<ellipse fill="none" stroke="#3b82f6" stroke-width="1.8" cx="509.97" cy="-567.25" rx="27.53" ry="27.53"/>
+<text xml:space="preserve" text-anchor="middle" x="509.97" y="-562.97" font-family="Helvetica,sans-Serif" font-size="12.00">{13}</text>
+</g>
+<g id="edge18" class="edge">
+<title>11&#45;&gt;13</title>
+<path fill="none" stroke="black" d="M362.93,-620.92C394.4,-609.36 443.12,-591.45 475.52,-579.54"/>
+<polygon fill="black" stroke="black" points="476.24,-581.88 481.97,-577.17 474.55,-577.29 476.24,-581.88"/>
+<text xml:space="preserve" text-anchor="middle" x="412.2" y="-606.14" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="node14" class="node">
+<title>12</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="331.13" cy="-543.25" rx="23.53" ry="23.53"/>
+<text xml:space="preserve" text-anchor="middle" x="331.13" y="-538.97" font-family="Helvetica,sans-Serif" font-size="12.00">{12}</text>
+</g>
+<g id="edge19" class="edge">
+<title>12&#45;&gt;13</title>
+<path fill="none" stroke="black" d="M354.88,-546.33C385.02,-550.42 438.48,-557.68 473.83,-562.48"/>
+<polygon fill="black" stroke="black" points="473.19,-564.86 480.46,-563.38 473.85,-560.01 473.19,-564.86"/>
+<text xml:space="preserve" text-anchor="middle" x="412.2" y="-556.31" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge20" class="edge">
+<title>14&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M491.77,-253.5C492.73,-272.75 498.79,-287.39 509.97,-287.39 519.48,-287.39 525.29,-276.77 527.4,-261.73"/>
+<polygon fill="black" stroke="black" points="529.81,-262.21 528.02,-255.01 524.93,-261.75 529.81,-262.21"/>
+<text xml:space="preserve" text-anchor="middle" x="509.97" y="-289.89" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node17" class="node">
+<title>15</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.2" cx="708.84" cy="-133.25" rx="76.48" ry="76.48"/>
+<text xml:space="preserve" text-anchor="middle" x="708.84" y="-128.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,3,4,5,7,8,11,12}</text>
+</g>
+<g id="edge21" class="edge">
+<title>14&#45;&gt;15</title>
+<path fill="none" stroke="black" d="M581.49,-164.69C595.92,-161.1 611.22,-157.29 626,-153.61"/>
+<polygon fill="black" stroke="black" points="626.49,-156.02 632.69,-151.95 625.3,-151.26 626.49,-156.02"/>
+<text xml:space="preserve" text-anchor="middle" x="607.73" y="-160.25" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge22" class="edge">
+<title>15&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M631.89,-132.72C622.79,-133.67 613.69,-135.13 605.11,-137.25 597.52,-139.12 589.82,-141.64 582.26,-144.54"/>
+<polygon fill="black" stroke="black" points="581.74,-142.1 576.16,-146.98 583.57,-146.65 581.74,-142.1"/>
+<text xml:space="preserve" text-anchor="middle" x="607.73" y="-139.75" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+<g id="node18" class="node">
+<title>16</title>
+<ellipse fill="#f9fafb" stroke="#6b7280" stroke-width="1.8" cx="905.51" cy="-273.25" rx="66.94" ry="66.94"/>
+<ellipse fill="none" stroke="#6b7280" stroke-width="1.8" cx="905.51" cy="-273.25" rx="70.94" ry="70.94"/>
+<text xml:space="preserve" text-anchor="middle" x="905.51" y="-268.97" font-family="Helvetica,sans-Serif" font-size="12.00">{0,2,3,4,5,7,8,13}</text>
+</g>
+<g id="edge23" class="edge">
+<title>15&#45;&gt;16</title>
+<path fill="none" stroke="black" d="M771.7,-177.74C793.6,-193.48 818.27,-211.22 840.35,-227.1"/>
+<polygon fill="black" stroke="black" points="838.77,-228.98 845.88,-231.08 841.63,-225.01 838.77,-228.98"/>
+<text xml:space="preserve" text-anchor="middle" x="809.95" y="-207.85" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge25" class="edge">
+<title>16&#45;&gt;3</title>
+<path fill="none" stroke="black" d="M834.79,-282.79C827.29,-283.69 819.78,-284.52 812.57,-285.25 646.25,-301.88 603.93,-305.23 436.82,-301.25 423.72,-300.93 409.69,-300.4 396.31,-299.8"/>
+<polygon fill="black" stroke="black" points="396.69,-297.36 389.59,-299.48 396.46,-302.26 396.69,-297.36"/>
+<text xml:space="preserve" text-anchor="middle" x="607.73" y="-304.26" font-family="Helvetica,sans-Serif" font-size="10.00">b</text>
+</g>
+<g id="edge24" class="edge">
+<title>16&#45;&gt;14</title>
+<path fill="none" stroke="black" d="M834.47,-264.16C779.09,-256.19 700.1,-243.08 632.36,-225.25 617.35,-221.29 601.56,-216.32 586.51,-211.18"/>
+<polygon fill="black" stroke="black" points="587.57,-208.95 580.15,-208.97 585.96,-213.58 587.57,-208.95"/>
+<text xml:space="preserve" text-anchor="middle" x="708.84" y="-258.79" font-family="Helvetica,sans-Serif" font-size="10.00">a</text>
+</g>
+</g>
+</svg></div>
+</div>
+
+<div>
+  <h2>Chunk Split</h2>
+  <div class="split-bar"><span class="chunk-seg" style="--cc:#4e79a7"><span class="ch">a</span><span class="ch">a</span><span class="ch">b</span><span class="ch">b</span><sup class="cidx">1</sup></span><span class="chunk-seg" style="--cc:#f28e2b"><span class="ch">a</span><span class="ch">a</span><span class="ch">b</span><sup class="cidx">2</sup></span><span class="chunk-seg" style="--cc:#59a14f"><span class="ch">a</span><span class="ch">b</span><span class="ch">a</span><sup class="cidx">3</sup></span><span class="chunk-seg" style="--cc:#e15759"><span class="ch">a</span><span class="ch">b</span><span class="ch">b</span><sup class="cidx">4</sup></span></div>
+</div>
+
+
+<div>
+  <h2>Transition counts &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">reach phase — character-processing steps</span></h2>
+  <table class="join-tbl tc-tbl">
+    <thead>
+      <tr>
+        <th>Chunk automaton</th>
+        <th>Starting states</th>
+        <th>Chunk length</th>
+        <th class="th-plas">Transitions</th>
+      </tr>
+    </thead>
+    <tbody>
+<tr>
+  <td><span class="cnum" style="background:#4e79a7">1</span>
+      <code class="ca-chunk" style="--cc:#4e79a7">"aabb"</code></td>
+  <td class="tc-num">1 <span class="pis-note">(I<sup>RID</sup> only)</span></td>
+  <td class="tc-num">4</td>
+  <td class="tc-num tc-hi">4</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#f28e2b">2</span>
+      <code class="ca-chunk" style="--cc:#f28e2b">"aab"</code></td>
+  <td class="tc-num">14 <span class="pis-note">(all 14 I<sup>B</sup> states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">42</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#59a14f">3</span>
+      <code class="ca-chunk" style="--cc:#59a14f">"aba"</code></td>
+  <td class="tc-num">14 <span class="pis-note">(all 14 I<sup>B</sup> states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">42</td>
+</tr>
+<tr>
+  <td><span class="cnum" style="background:#e15759">4</span>
+      <code class="ca-chunk" style="--cc:#e15759">"abb"</code></td>
+  <td class="tc-num">14 <span class="pis-note">(all 14 I<sup>B</sup> states)</span></td>
+  <td class="tc-num">3</td>
+  <td class="tc-num tc-hi">42</td>
+</tr></tbody>
+    <tfoot>
+      <tr class="tc-total">
+        <td colspan="3">Total (CSDPA reach phase)</td>
+        <td class="tc-num tc-hi">130</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+<div>
+  <h2>Reach Phase &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">parallel — one thread per chunk</span></h2>
+  
+<details class="ca-card" style="--cc:#4e79a7">
+  <summary>
+    <span class="ca-id">CA1</span>
+    <code class="ca-chunk">"aabb"</code>
+    <span class="ca-pis">I<sup>RID</sup> = <span class="gs-set-wrap">{</span><span class="gs-pill gs-pill-irid">{0,2,4,6,7,8}</span><span class="gs-set-wrap">}</span> <span class="pis-note">(anchored — 1 entry)</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>1</sub> mapping
+      <span class="note">(only I<sup>RID</sup> entry computed)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from group-state</th><th></th><th>to group-state</th></tr></thead>
+      <tbody><tr class="mrow pis-row"><td class="from"><span class="gs-pill">{0,2,4,6,7,8}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8,13}</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#f28e2b">
+  <summary>
+    <span class="ca-id">CA2</span>
+    <code class="ca-chunk">"aab"</code>
+    <span class="ca-pis"><span class="pis-note">8 I<sup>B</sup> entries (λ domain)</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>2</sub> mapping
+      <span class="note">(shaded row = I<sup>RID</sup> entry used in join)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from group-state</th><th></th><th>to group-state</th></tr></thead>
+      <tbody><tr class="mrow"><td class="from"><span class="gs-pill">{0}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8,11,12}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,1,2,4,5,7,8}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8,11,12}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{2}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,2,4}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8,11,12}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{7,8}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{9,10}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{11,12}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{13}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#59a14f">
+  <summary>
+    <span class="ca-id">CA3</span>
+    <code class="ca-chunk">"aba"</code>
+    <span class="ca-pis"><span class="pis-note">8 I<sup>B</sup> entries (λ domain)</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>3</sub> mapping
+      <span class="note">(shaded row = I<sup>RID</sup> entry used in join)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from group-state</th><th></th><th>to group-state</th></tr></thead>
+      <tbody><tr class="mrow"><td class="from"><span class="gs-pill">{0}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,1,2,4,5,7,8,9,10}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,1,2,4,5,7,8}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,1,2,4,5,7,8,9,10}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{2}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,2,4}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,1,2,4,5,7,8,9,10}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{7,8}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{9,10}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{11,12}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{13}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+<details class="ca-card" style="--cc:#e15759">
+  <summary>
+    <span class="ca-id">CA4</span>
+    <code class="ca-chunk">"abb"</code>
+    <span class="ca-pis"><span class="pis-note">8 I<sup>B</sup> entries (λ domain)</span></span>
+  </summary>
+  <div class="ca-body">
+    <p class="section-label">λ<sub>4</sub> mapping
+      <span class="note">(shaded row = I<sup>RID</sup> entry used in join)</span></p>
+    <table class="map-tbl">
+      <thead><tr><th>from group-state</th><th></th><th>to group-state</th></tr></thead>
+      <tbody><tr class="mrow"><td class="from"><span class="gs-pill">{0}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,1,2,4,5,7,8}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8,13}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{2}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{0,2,4}</span></td><td class="arr">→</td><td><span class="gs-pill">{0,2,3,4,5,7,8}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{7,8}</span></td><td class="arr">→</td><td><span class="gs-pill">{13}</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{9,10}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{11,12}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr><tr class="mrow"><td class="from"><span class="gs-pill">{13}</span></td><td class="arr">→</td><td><span class="gs-pill gs-pill-dead">∅</span></td></tr></tbody>
+    </table>
+  </div>
+</details>
+</div>
+
+<div>
+  <h2>Join Phase &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;color:#aaa">serial left-to-right</span></h2>
+  <table class="join-tbl">
+    <thead>
+      <tr>
+        <th>Chunk</th>
+        <th>PIS<br><span class="th-desc">I<sup>RID</sup> for 1st chunk;<br>p ∈ I<sup>B</sup> s.t. δ<sup>B</sup>(p,&thinsp;y<sub>i</sub>) defined for others</span></th>
+        <th>Incoming PLAS<br><span class="th-desc">∅ for chunk 1</span></th>
+        <th class="th-if">if(PLAS)<br><span class="th-desc">interface fn</span></th>
+        <th class="th-eff">if(PLAS) ∩ PIS<br><span class="th-desc">input to λ<sub>i</sub></span></th>
+        <th class="th-plas">PLAS out<br><span class="th-desc">λ<sub>1</sub>(PIS<sub>1</sub>) for 1st chunk;<br>λ<sub>i</sub>(if(PLAS<sub>i−1</sub>) ∩ PIS<sub>i</sub>) for others</span></th>
+      </tr></thead>
+    <tbody>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#4e79a7">1</span>
+    <code>"aabb"</code>
+  </td>
+  <td class="jpis"><span class="gs-pill">{0,2,4,6,7,8}</span></td>
+  <td class="jinc"><span class="no-incoming">∅</span><span class="pis-note"> — no preceding chunk</span></td>
+  <td class="jif"><span class="no-incoming">—</span></td>
+  <td class="jeff"><span class="no-incoming">—</span></td>
+  <td class="jplas"><span class="gs-pill gs-pill-acc">{0,2,3,4,5,7,8,13}</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#f28e2b">2</span>
+    <code>"aab"</code>
+  </td>
+  <td class="jpis"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{0,2,4}</span></td>
+  <td class="jinc"><span class="gs-pill">{0,2,3,4,5,7,8,13}</span></td>
+  <td class="jif"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{2}</span><span class="gs-pill">{0,2,4}</span><span class="gs-pill">{7,8}</span><span class="gs-pill">{13}</span></td>
+  <td class="jeff"><span class="gs-pill gs-pill-hl">{0}</span><span class="gs-pill gs-pill-hl">{0,1,2,4,5,7,8}</span><span class="gs-pill gs-pill-hl">{0,2,4}</span></td>
+  <td class="jplas"><span class="gs-pill">{0,2,3,4,5,7,8,11,12}</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#59a14f">3</span>
+    <code>"aba"</code>
+  </td>
+  <td class="jpis"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{0,2,4}</span></td>
+  <td class="jinc"><span class="gs-pill">{0,2,3,4,5,7,8,11,12}</span></td>
+  <td class="jif"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{2}</span><span class="gs-pill">{0,2,4}</span><span class="gs-pill">{7,8}</span><span class="gs-pill">{11,12}</span></td>
+  <td class="jeff"><span class="gs-pill gs-pill-hl">{0}</span><span class="gs-pill gs-pill-hl">{0,1,2,4,5,7,8}</span><span class="gs-pill gs-pill-hl">{0,2,4}</span></td>
+  <td class="jplas"><span class="gs-pill">{0,1,2,4,5,7,8,9,10}</span></td>
+</tr>
+<tr>
+  <td class="jchunk">
+    <span class="cnum" style="background:#e15759">4</span>
+    <code>"abb"</code>
+  </td>
+  <td class="jpis"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{0,2,4}</span><span class="gs-pill">{7,8}</span></td>
+  <td class="jinc"><span class="gs-pill">{0,1,2,4,5,7,8,9,10}</span></td>
+  <td class="jif"><span class="gs-pill">{0}</span><span class="gs-pill">{0,1,2,4,5,7,8}</span><span class="gs-pill">{2}</span><span class="gs-pill">{0,2,4}</span><span class="gs-pill">{7,8}</span><span class="gs-pill">{9,10}</span></td>
+  <td class="jeff"><span class="gs-pill gs-pill-hl">{0}</span><span class="gs-pill gs-pill-hl">{0,1,2,4,5,7,8}</span><span class="gs-pill gs-pill-hl">{0,2,4}</span><span class="gs-pill gs-pill-hl">{7,8}</span></td>
+  <td class="jplas"><span class="gs-pill">{0,2,3,4,5,7,8}</span><span class="gs-pill gs-pill-acc">{13}</span><span class="gs-pill gs-pill-acc">{0,2,3,4,5,7,8,13}</span></td>
+</tr></tbody>
+  </table>
+</div>
+
+</div>
+</div>
+
+
+<script>
+function cmpSwitch(id){
+  document.querySelectorAll('.cmp-pane').forEach(function(p){
+    p.classList.remove('active');
+  });
+  document.querySelectorAll('.cmp-btn').forEach(function(b){
+    b.classList.remove('active');
+    b.setAttribute('aria-selected','false');
+  });
+  document.getElementById('cmp-'+id).classList.add('active');
+  var btn=document.querySelector('[data-cmp="'+id+'"]');
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected','true');
+}
+</script>
+
+</body>
+</html>

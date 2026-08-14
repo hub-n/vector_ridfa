@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RI-DFA Benchmark</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:16px;background:#f5f5f5;color:#212121}
+  h2{margin:0 0 4px}
+  .subtitle{color:#555;margin:0 0 4px;font-size:13px}
+  .machine{color:#777;margin:0 0 14px;font-size:11px;font-family:monospace}
+  code{background:#eee;padding:1px 4px;border-radius:3px;font-size:12px}
+
+  /* ── tabs ── */
+  .tab-bar{display:flex;gap:0;margin-bottom:-1px;border-bottom:1px solid #ccc}
+  .tab-btn{padding:8px 22px;cursor:pointer;border:1px solid transparent;
+           border-bottom:none;border-radius:4px 4px 0 0;background:#e8e8e8;
+           font-size:13px;font-weight:500;color:#555;transition:background .15s}
+  .tab-btn:hover{background:#f0f0f0}
+  .tab-btn.active{background:white;border-color:#ccc;color:#000;font-weight:600}
+  .tab-panel{display:none;border:1px solid #ccc;border-radius:0 4px 4px 4px;
+             background:white;padding:14px}
+  .tab-panel.active{display:block}
+
+  /* ── shared legend ── */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;
+          padding:8px 12px;background:#fafafa;border:1px solid #e0e0e0;
+          border-radius:4px;font-size:12px}
+  .leg-item{display:flex;align-items:center;gap:5px}
+  .leg-line{display:inline-block;width:28px;height:3px;border-radius:2px}
+  .leg-line.dashed{background:none !important;
+    border-bottom:2px dashed currentColor;height:0;margin-top:3px}
+
+  /* ── chart grid ── */
+  .chart-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart-wrap{background:white;border:1px solid #e0e0e0;border-radius:4px;
+              padding:8px;position:relative}
+
+  /* ── automata comparison table ── */
+  .aut-note{font-size:13px;color:#444;max-width:780px;line-height:1.55;margin:2px 0 16px}
+  .aut-table{border-collapse:collapse;font-size:13px;min-width:580px}
+  .aut-table th,.aut-table td{border:1px solid #ddd;padding:7px 14px;text-align:left}
+  .aut-table thead th{background:#eceff1;font-weight:600}
+  .aut-table td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+  .aut-table tbody tr:nth-child(even){background:#fafafa}
+  .aut-table .shared{text-align:center;color:#555;font-style:italic}
+  .aut-table .muted{color:#999;font-weight:400;font-size:11px}
+  .aut-table .aut-highlight td{background:#e8f5e9;font-weight:600}
+</style>
+</head>
+<body>
+
+<h2>RI-DFA vs DFA - Parallel Recognition Benchmark</h2>
+<p class="subtitle">
+  Regex: <code>((hfj)z)*</code> &nbsp;·&nbsp; text: <em>'hfjz' repeated to 6 lengths</em>
+  &nbsp;·&nbsp; threads: 2 … 66, step 8
+</p>
+<p class="machine">&#x1F4BB; Intel(R) Xeon(R) Gold 6418H · 48 cores / 48 hw threads · 125 GB RAM · Linux 5.15.0-181-generic</p>
+
+<div class="tab-bar">
+  <div class="tab-btn active" onclick="showTab('abs',this)">Absolute Time [ms]</div>
+  <div class="tab-btn"        onclick="showTab('spd',this)">Speedup  (DFA / RI-DFA)</div>
+  <div class="tab-btn" onclick="showTab('trn',this)">Transitions</div>
+  <div class="tab-btn" onclick="showTab('aut',this)">Automata</div>
+  <div class="tab-btn" onclick="showTab('cmp',this)">C++ vs Java (RI-DFA)</div>
+</div>
+
+<!-- ── Tab 1: Absolute Time ── -->
+<div id="abs" class="tab-panel active">
+  <div class="legend">
+    <span class="leg-item">
+      <span class="leg-line" style="background:#1565C0"></span> C++ RI-DFA
+    </span>
+    <span class="leg-item">
+      <span class="leg-line" style="background:#B71C1C"></span> C++ DFA
+    </span>
+    <span class="leg-item"><span class="leg-line dashed" style="color:#42A5F5"></span> Java RI-DFA</span><span class="leg-item"><span class="leg-line dashed" style="color:#EF5350"></span> Java DFA</span>
+  </div>
+  <div class="chart-grid" id="abs-grid"></div>
+</div>
+
+<!-- ── Tab 2: Speedup ── -->
+<div id="spd" class="tab-panel">
+  <div class="legend">
+    <span class="leg-item">
+      <span class="leg-line" style="background:#1565C0"></span> C++ speedup
+    </span>
+    <span class="leg-item"><span class="leg-line dashed" style="color:#E65100"></span> Java speedup</span>
+    <span class="leg-item" style="color:#888">
+      <span class="leg-line" style="background:#9E9E9E"></span> baseline (ratio&thinsp;=&thinsp;1)
+    </span>
+  </div>
+  <div class="chart-grid" id="spd-grid"></div>
+</div>
+
+
+<!-- ── Transition-ratio charts ── -->
+<div id="trn" class="tab-panel">
+  <div class="legend">
+    <span class="leg-item">
+      <span class="leg-line" style="background:#2E7D32"></span> DFA ∕ RI-DFA transitions
+    </span>
+    <span class="leg-item">
+      <span class="leg-line dashed" style="color:#9C6ADE"></span> NFA ∕ RI-DFA transitions
+    </span>
+    <span class="leg-item" style="color:#888">
+      <span class="leg-line" style="background:#9E9E9E"></span> baseline (ratio&thinsp;=&thinsp;1)
+    </span>
+  </div>
+  <p class="subtitle" style="margin:0 0 10px">
+    Total δ-transitions fired across all chunk automata, summed over the speculative
+    runs — ratio&nbsp;&gt;&nbsp;1 means RI-DFA executes fewer transitions than the
+    DFA (or NFA) for the same recognition.
+  </p>
+  <div class="chart-grid" id="trn-grid"></div>
+</div>
+
+
+
+<!-- ── Tab 3: Automata structural comparison ── -->
+<div id="aut" class="tab-panel">
+  <p class="aut-note">
+    Structural comparison of the two recognition automata built from the same NFA
+    (|Q<sub>N</sub>|&thinsp;=&thinsp;10). In parallel recognition the text is
+    split into <em>n</em> chunks: chunk&nbsp;1 starts from the single real initial
+    state, while chunks&nbsp;2…n must <em>speculate</em> over every possible entry
+    state and discard the wrong runs afterwards. The RI-DFA's reduced initial-state
+    interface |I<sup>B</sup><sub>min</sub>| is what shrinks that per-chunk
+    speculation — fewer speculative runs per chunk than the DFA's full state set.
+  </p>
+  <table class="aut-table">
+    <thead>
+      <tr><th>Metric</th><th>DFA (minimized)</th><th>RI-DFA</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Source NFA states &nbsp;|Q<sub>N</sub>|</td>
+          <td colspan="2" class="shared">10 (shared)</td></tr>
+      <tr><td>Powerset states (before minimization)</td>
+          <td>5</td><td class="muted">— n/a</td></tr>
+      <tr><td>Automaton states</td>
+          <td>4</td>
+          <td>10&nbsp;<span class="muted">(|P|)</span></td></tr>
+      <tr><td>Initial states — chunk&nbsp;1 (CA<sub>1</sub>, real start)</td>
+          <td>1</td><td>1</td></tr>
+      <tr><td>Initial states — chunks&nbsp;2…n (speculation, CA<sub>k</sub>)</td>
+          <td>4&nbsp;<span class="muted">(all states)</span></td>
+          <td>6&nbsp;<span class="muted">(|I<sup>B</sup><sub>min</sub>|)</span></td></tr>
+      <tr class="aut-highlight">
+          <td>Speculative starts per chunk — DFA ∕ RI-DFA ratio
+              <span class="muted">(&gt;1 ⇒ RI-DFA speculates less)</span></td>
+          <td colspan="2">×0.7</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+
+<!-- ── Tab 3: C++ vs Java RI-DFA speedup ── -->
+<div id="cmp" class="tab-panel">
+  <div class="legend">
+    <span class="leg-item"><span class="leg-line" style="background:#7B1FA2"></span> Java&thinsp;/&thinsp;C++ RI-DFA time ratio</span>
+    <span class="leg-item" style="color:#888"><span class="leg-line" style="background:#9E9E9E"></span> baseline (ratio&thinsp;=&thinsp;1, C++ and Java equally fast)</span>
+  </div>
+  <div class="chart-grid" id="cmp-grid"></div>
+</div>
+
+<script>
+const DATA = {
+  "lengths": [
+    "410K",
+    "819K",
+    "2M",
+    "3M",
+    "7M",
+    "13M"
+  ],
+  "has_java": true,
+  "abs": {
+    "cpp_ridfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.8,
+          0.7,
+          0.8,
+          0.9,
+          1.0,
+          1.2,
+          1.4,
+          2.1,
+          2.4
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.0,
+          0.9,
+          0.8,
+          1.0,
+          1.3,
+          1.6,
+          1.8,
+          1.9,
+          2.6
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.9,
+          1.1,
+          1.1,
+          1.3,
+          1.6,
+          2.2,
+          1.9,
+          2.1,
+          2.1
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          5.2,
+          1.8,
+          1.4,
+          2.0,
+          2.0,
+          2.1,
+          2.9,
+          2.7,
+          3.4
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          9.7,
+          6.2,
+          3.1,
+          2.1,
+          2.8,
+          2.7,
+          3.1,
+          4.1,
+          4.0
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          20.6,
+          11.3,
+          10.8,
+          10.5,
+          3.2,
+          4.2,
+          4.0,
+          4.4,
+          4.0
+        ]
+      }
+    },
+    "cpp_dfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.9,
+          1.2,
+          1.0,
+          1.2,
+          1.3,
+          1.2,
+          1.4,
+          2.0,
+          2.1
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.3,
+          0.7,
+          0.8,
+          0.9,
+          1.3,
+          1.5,
+          1.9,
+          1.8,
+          2.2
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.1,
+          1.2,
+          1.1,
+          1.5,
+          1.5,
+          1.6,
+          2.0,
+          2.1,
+          2.6
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          6.0,
+          1.7,
+          1.7,
+          1.9,
+          1.9,
+          2.4,
+          2.6,
+          3.6,
+          3.1
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          11.5,
+          6.0,
+          2.2,
+          2.6,
+          2.9,
+          2.7,
+          4.0,
+          4.0,
+          4.1
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          22.3,
+          11.9,
+          11.1,
+          10.9,
+          6.0,
+          3.7,
+          4.1,
+          4.0,
+          4.1
+        ]
+      }
+    },
+    "java_ridfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.3,
+          3.7,
+          5.6,
+          5.9,
+          8.6,
+          10.1,
+          13.8,
+          14.8,
+          16.5
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.9,
+          2.1,
+          3.7,
+          4.9,
+          7.2,
+          10.1,
+          10.4,
+          15.9,
+          16.3
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.9,
+          3.8,
+          3.9,
+          5.4,
+          7.7,
+          10.1,
+          11.8,
+          13.9,
+          15.9
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          6.9,
+          4.2,
+          4.6,
+          5.0,
+          6.2,
+          9.3,
+          12.7,
+          15.9,
+          17.8
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          12.7,
+          5.2,
+          4.0,
+          4.1,
+          7.3,
+          10.6,
+          12.2,
+          15.3,
+          17.5
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          23.9,
+          8.1,
+          6.0,
+          5.2,
+          8.6,
+          8.3,
+          11.6,
+          14.4,
+          16.5
+        ]
+      }
+    },
+    "java_dfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.7,
+          4.1,
+          4.6,
+          4.5,
+          7.6,
+          12.1,
+          12.9,
+          16.2,
+          17.0
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.8,
+          2.5,
+          3.6,
+          4.9,
+          7.2,
+          12.3,
+          13.1,
+          14.6,
+          14.0
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.8,
+          2.5,
+          3.4,
+          4.6,
+          8.5,
+          9.6,
+          8.4,
+          11.8,
+          12.7
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          7.0,
+          3.9,
+          3.2,
+          5.5,
+          6.8,
+          10.6,
+          12.6,
+          16.0,
+          19.3
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          12.4,
+          5.5,
+          4.7,
+          5.9,
+          6.0,
+          9.6,
+          13.4,
+          16.3,
+          18.8
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          23.8,
+          8.1,
+          7.6,
+          5.1,
+          7.6,
+          8.9,
+          10.7,
+          14.0,
+          18.5
+        ]
+      }
+    }
+  },
+  "speedup": {
+    "cpp": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.13,
+          1.73,
+          1.25,
+          1.34,
+          1.31,
+          1.03,
+          0.97,
+          0.98,
+          0.86
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.28,
+          0.77,
+          1.0,
+          0.94,
+          1.01,
+          0.94,
+          1.05,
+          0.95,
+          0.84
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.07,
+          1.1,
+          1.01,
+          1.09,
+          0.93,
+          0.71,
+          1.03,
+          0.99,
+          1.26
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.16,
+          0.98,
+          1.15,
+          0.98,
+          0.98,
+          1.15,
+          0.91,
+          1.32,
+          0.91
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.19,
+          0.97,
+          0.7,
+          1.25,
+          1.03,
+          0.99,
+          1.31,
+          0.98,
+          1.02
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.08,
+          1.05,
+          1.03,
+          1.04,
+          1.9,
+          0.89,
+          1.02,
+          0.93,
+          1.03
+        ]
+      }
+    },
+    "java": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.39,
+          1.1,
+          0.82,
+          0.75,
+          0.89,
+          1.2,
+          0.93,
+          1.1,
+          1.03
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.98,
+          1.18,
+          0.98,
+          1.0,
+          1.0,
+          1.22,
+          1.25,
+          0.92,
+          0.86
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.99,
+          0.64,
+          0.88,
+          0.85,
+          1.1,
+          0.95,
+          0.71,
+          0.85,
+          0.79
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.01,
+          0.93,
+          0.69,
+          1.1,
+          1.09,
+          1.14,
+          0.99,
+          1.01,
+          1.08
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.98,
+          1.06,
+          1.18,
+          1.42,
+          0.83,
+          0.9,
+          1.1,
+          1.07,
+          1.08
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.99,
+          1.01,
+          1.27,
+          0.97,
+          0.88,
+          1.08,
+          0.92,
+          0.97,
+          1.12
+        ]
+      }
+    }
+  },
+  "cpp_vs_java": {
+    "410K": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.625,
+        5.2857142857142865,
+        6.999999999999999,
+        6.555555555555555,
+        8.6,
+        8.416666666666666,
+        9.857142857142858,
+        7.0476190476190474,
+        6.875
+      ]
+    },
+    "819K": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.9,
+        2.3333333333333335,
+        4.625,
+        4.9,
+        5.538461538461538,
+        6.312499999999999,
+        5.777777777777778,
+        8.368421052631579,
+        6.269230769230769
+      ]
+    },
+    "2M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.3448275862068966,
+        3.454545454545454,
+        3.545454545454545,
+        4.153846153846154,
+        4.8125,
+        4.59090909090909,
+        6.210526315789474,
+        6.619047619047619,
+        7.571428571428571
+      ]
+    },
+    "3M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.3269230769230769,
+        2.3333333333333335,
+        3.2857142857142856,
+        2.5,
+        3.1,
+        4.428571428571429,
+        4.379310344827586,
+        5.888888888888888,
+        5.235294117647059
+      ]
+    },
+    "7M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.309278350515464,
+        0.8387096774193549,
+        1.2903225806451613,
+        1.952380952380952,
+        2.607142857142857,
+        3.9259259259259256,
+        3.9354838709677415,
+        3.7317073170731714,
+        4.375
+      ]
+    },
+    "13M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.1601941747572815,
+        0.7168141592920353,
+        0.5555555555555555,
+        0.49523809523809526,
+        2.6874999999999996,
+        1.9761904761904763,
+        2.9,
+        3.2727272727272725,
+        4.125
+      ]
+    }
+  },
+  "has_trans": true,
+  "trans": {
+    "410K": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.62,
+          0.7,
+          0.79,
+          0.59,
+          0.51,
+          0.68,
+          0.68
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.65,
+          1.73,
+          1.81,
+          1.61,
+          1.51,
+          1.69,
+          1.69
+        ]
+      }
+    },
+    "819K": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.78,
+          0.58,
+          0.69,
+          0.71,
+          0.51,
+          0.53,
+          0.53
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.83,
+          1.6,
+          1.71,
+          1.73,
+          1.51,
+          1.54,
+          1.54
+        ]
+      }
+    },
+    "2M": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.72,
+          0.67,
+          0.56,
+          0.74,
+          0.51,
+          0.56,
+          0.55
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.76,
+          1.69,
+          1.57,
+          1.75,
+          1.52,
+          1.57,
+          1.56
+        ]
+      }
+    },
+    "3M": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.62,
+          0.79,
+          0.62,
+          0.79,
+          0.51,
+          0.64,
+          0.62
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.66,
+          1.82,
+          1.64,
+          1.81,
+          1.52,
+          1.65,
+          1.63
+        ]
+      }
+    },
+    "7M": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.78,
+          0.74,
+          0.79,
+          0.69,
+          0.51,
+          0.79,
+          0.8
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.83,
+          1.77,
+          1.81,
+          1.7,
+          1.52,
+          1.81,
+          1.81
+        ]
+      }
+    },
+    "13M": {
+      "dfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.67,
+          0.53,
+          0.72,
+          0.79,
+          0.69,
+          0.55,
+          0.51,
+          0.7,
+          0.68
+        ]
+      },
+      "nfa": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.0,
+          1.58,
+          1.76,
+          1.82,
+          1.71,
+          1.56,
+          1.52,
+          1.71,
+          1.69
+        ]
+      }
+    }
+  }
+};
+
+const LENGTHS = DATA.lengths;
+
+/* Chart.js dataset defaults */
+function ds(label, color, dashed, data) {
+  return {
+    label, data,
+    borderColor: color, backgroundColor: color,
+    borderWidth: 2,
+    borderDash: dashed ? [6, 3] : [],
+    pointRadius: 3, pointHoverRadius: 5,
+    fill: false, tension: 0.1,
+  };
+}
+
+function makeCanvas(id) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap';
+  const c = document.createElement('canvas');
+  c.id = id;
+  wrap.appendChild(c);
+  return {wrap, canvas: c};
+}
+
+/* ── Build absolute-time charts ─────────────────────────────────────────── */
+const absGrid = document.getElementById('abs-grid');
+
+LENGTHS.forEach(function(len) {
+  const get = function(key) {
+    const s = DATA.abs[key][len];
+    return {x: s.x, y: s.y};
+  };
+
+  // Merge x-axes (thread counts) across all series
+  const allX = [...new Set([
+    ...get('cpp_ridfa').x, ...get('cpp_dfa').x,
+    ...get('java_ridfa').x, ...get('java_dfa').x,
+  ])].sort((a,b) => a-b);
+
+  function yAt(series, x) {
+    const i = series.x.indexOf(x);
+    return i >= 0 ? series.y[i] : null;
+  }
+
+  const datasets = [];
+  const cri = get('cpp_ridfa'),  cdfa = get('cpp_dfa');
+  const jri = get('java_ridfa'), jdfa = get('java_dfa');
+  if (cri.x.length)  datasets.push(ds('C++ RI-DFA',  '#1565C0', false, allX.map(x => yAt(cri, x))));
+  if (cdfa.x.length) datasets.push(ds('C++ DFA',     '#B71C1C', false, allX.map(x => yAt(cdfa, x))));
+  if (DATA.has_java && jri.x.length)  datasets.push(ds('Java RI-DFA', '#42A5F5', true,  allX.map(x => yAt(jri, x))));
+  if (DATA.has_java && jdfa.x.length) datasets.push(ds('Java DFA',    '#EF5350', true,  allX.map(x => yAt(jdfa, x))));
+
+  const {wrap, canvas} = makeCanvas('abs-' + len);
+  absGrid.appendChild(wrap);
+
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: allX, datasets },
+    options: {
+      animation: false, responsive: true,
+      plugins: {
+        title: { display: true, text: len, font: {size:13, weight:'bold'} },
+        legend: { display: false },
+      },
+      scales: {
+        x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+        y: { title: { display: true, text: 'time [ms]' }, beginAtZero: true,
+             ticks: {font:{size:11}} },
+      },
+    },
+  });
+});
+
+/* ── Build speedup charts ────────────────────────────────────────────────── */
+const spdGrid = document.getElementById('spd-grid');
+
+LENGTHS.forEach(function(len) {
+  const cpp  = DATA.speedup.cpp[len];
+  const java = DATA.speedup.java[len];
+
+  const allX = [...new Set([
+    ...cpp.x, ...(DATA.has_java ? java.x : []),
+  ])].sort((a,b) => a-b);
+
+  function yAt(series, x) {
+    const i = series.x.indexOf(x);
+    return i >= 0 ? series.y[i] : null;
+  }
+
+  const datasets = [];
+  if (cpp.x.length)
+    datasets.push(ds('C++',  '#1565C0', false, allX.map(x => yAt(cpp, x))));
+  if (DATA.has_java && java.x.length)
+    datasets.push(ds('Java', '#E65100', true,  allX.map(x => yAt(java, x))));
+
+  // Reference line y=1 (ratio=1 means no speedup)
+  if (allX.length) {
+    datasets.push({
+      label: 'baseline',
+      data: allX.map(() => 1),
+      borderColor: '#9E9E9E', borderWidth: 1,
+      borderDash: [4, 4], pointRadius: 0, fill: false,
+    });
+  }
+
+  const {wrap, canvas} = makeCanvas('spd-' + len);
+  spdGrid.appendChild(wrap);
+
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: allX, datasets },
+    options: {
+      animation: false, responsive: true,
+      plugins: {
+        title: { display: true, text: len, font: {size:13, weight:'bold'} },
+        legend: { display: false },
+      },
+      scales: {
+        x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+        y: { title: { display: true, text: 'DFA / RI-DFA' }, ticks: {font:{size:11}} },
+      },
+    },
+  });
+});
+
+/* ── Build transition-ratio charts ───────────────────────────────────────── */
+if (DATA.has_trans) {
+  const trnGrid = document.getElementById('trn-grid');
+
+  LENGTHS.forEach(function(len) {
+    const d = DATA.trans[len].dfa;
+    const n = DATA.trans[len].nfa;
+
+    const allX = [...new Set([...d.x, ...n.x])].sort((a,b) => a-b);
+
+    function yAt(series, x) {
+      const i = series.x.indexOf(x);
+      return i >= 0 ? series.y[i] : null;
+    }
+
+    const datasets = [];
+    if (d.x.length) datasets.push(ds('DFA / RI-DFA', '#2E7D32', false, allX.map(x => yAt(d, x))));
+    if (n.x.length) datasets.push(ds('NFA / RI-DFA', '#9C6ADE', true,  allX.map(x => yAt(n, x))));
+    if (allX.length)
+      datasets.push({ label: 'baseline', data: allX.map(() => 1),
+                      borderColor: '#9E9E9E', borderWidth: 1,
+                      borderDash: [4, 4], pointRadius: 0, fill: false });
+
+    const {wrap, canvas} = makeCanvas('trn-' + len);
+    trnGrid.appendChild(wrap);
+
+    new Chart(canvas, {
+      type: 'line',
+      data: { labels: allX, datasets },
+      options: {
+        animation: false, responsive: true,
+        plugins: {
+          title: { display: true, text: len, font: {size:13, weight:'bold'} },
+          legend: { display: false },
+        },
+        scales: {
+          x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+          y: { title: { display: true, text: 'transitions ratio' }, beginAtZero: true,
+               ticks: {font:{size:11}} },
+        },
+      },
+    });
+  });
+}
+
+/* ── Build C++ vs Java RI-DFA comparison charts ──────────────────────────── */
+if (DATA.has_java) {
+  const cmpGrid = document.getElementById('cmp-grid');
+
+  LENGTHS.forEach(function(len) {
+    const ratio = DATA.cpp_vs_java[len];
+    const allX  = [...ratio.x].sort((a,b) => a-b);
+
+    function yAt(series, x) {
+      const i = series.x.indexOf(x);
+      return i >= 0 ? series.y[i] : null;
+    }
+
+    const datasets = [];
+    if (ratio.x.length)
+      datasets.push(ds('Java / C++ RI-DFA time', '#7B1FA2', false,
+                       allX.map(x => yAt(ratio, x))));
+    if (allX.length)
+      datasets.push({ label: 'baseline', data: allX.map(() => 1),
+                      borderColor: '#9E9E9E', borderWidth: 1,
+                      borderDash: [4, 4], pointRadius: 0, fill: false });
+
+    const {wrap, canvas} = makeCanvas('cmp-' + len);
+    cmpGrid.appendChild(wrap);
+
+    new Chart(canvas, {
+      type: 'line',
+      data: { labels: allX, datasets },
+      options: {
+        animation: false, responsive: true,
+        plugins: {
+          title: { display: true, text: len, font: {size:13, weight:'bold'} },
+          legend: { display: false },
+        },
+        scales: {
+          x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+          y: { title: { display: true, text: 'Java time ∕ C++ time' },
+               ticks: {font:{size:11}} },
+        },
+      },
+    });
+  });
+}
+
+/* ── Tab switching ───────────────────────────────────────────────────────── */
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+
+</body>
+</html>

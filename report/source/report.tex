@@ -1,0 +1,1341 @@
+\documentclass[12pt,oneside,a4paper]{article}
+
+\usepackage[a4paper,hmargin=2.2cm,vmargin=2.8cm]{geometry}
+\emergencystretch=1em
+
+% Abstract with a wider side inset than the article default, so the
+% front matter reads as a narrower measure than the main body text.
+\renewenvironment{abstract}
+	{\small
+	 \begin{center}\bfseries\abstractname\end{center}
+	 \list{}{\leftmargin=18mm \rightmargin=18mm}\item\relax}
+	{\endlist}
+
+\usepackage[backend=biber,style=numeric]{biblatex}
+\usepackage{xcolor}
+\usepackage{todonotes}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{multicol}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{listings}
+\lstset{
+	frame=top,frame=bottom,
+	language=C,
+	basicstyle=\small\normalfont,
+	xleftmargin=\parindent,
+	keywordstyle=\color{green!40!black},
+	morekeywords={in, globaldata, procedure, input, output, behavior, end, foreach, do, then, return, domain}, % keyword to highlight
+	tabsize=2,
+	numbers=left,
+	stepnumber=1,                   % the step between two line-numbers.
+	numbersep=5pt,
+	framexleftmargin=10pt,
+	title=\lstname,
+	captionpos=t,
+	showspaces=false,
+	mathescape=true,
+}
+\DeclareCaptionFormat{listing}{\rule{\dimexpr\textwidth\relax}{0.4pt}\par\vskip1pt#1#2#3}
+\captionsetup[lstlisting]{format=listing,singlelinecheck=false, margin=0pt,labelsep=space,labelfont=bf}
+
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathreplacing}
+\usepackage{booktabs}
+\usepackage[noabbrev,capitalise]{cleveref}
+\crefname{listing}{algorithm}{algorithms}
+\Crefname{listing}{Algorithm}{Algorithms}
+\renewcommand\lstlistingname{Algorithm}
+\def\lstlistingcrefname{Algorithm}
+\usepackage{url}
+
+% Benchmark plots are referenced in place from the repository (one
+% subdirectory per benchmark under visualizations/bench_run_plots/);
+% regenerate with the make targets in engine/ and re-run make here.
+\graphicspath{{./}{../../visualizations/bench_run_plots/}}
+
+\addbibresource{biblio.bib}
+
+% ── Notation shorthands ──────────────────────────────────────────────────────
+\newcommand{\QN}{Q_N}                  % NFA state set
+\newcommand{\IB}{I^{B}}                % RI-DFA initial-state interface
+\newcommand{\IBmin}{I^{B_{min}}}       % reduced interface
+\newcommand{\IRID}{I^{\mathit{RID}}}   % initial set of the first CA (anchored entry)
+\newcommand{\FRID}{F^{\mathit{RID}}}   % final set of the last CA (accepting group-states)
+\newcommand{\PIS}{\mathrm{PIS}}
+\newcommand{\PLAS}{\mathrm{PLAS}}
+\newcommand{\clo}{\mathrm{closure}}
+\newcommand{\opmove}{\mathrm{move}}
+\newcommand{\ifun}{\mathit{if}}
+
+\title{\textbf{Parallelizing the Reduced Interface DFA on Vector
+Architectures}}
+
+\author{Hubert Niewierowicz}
+
+\date{\today}
+
+\begin{document}
+
+
+\begin{titlepage}
+	\centering
+	\clearpage
+	\maketitle
+	\thispagestyle{empty}
+	\vfill
+	\centering
+	\includegraphics{logo_polimi.png}\includegraphics{logo_NECST.png}
+\end{titlepage}
+
+
+\begin{abstract}
+Regular-language recognition with a deterministic finite automaton (DFA) is an
+inherently serial computation: every state transition depends on the previous
+one, so a single scanning thread cannot exploit the parallelism of modern
+multi-core processors. The classical speculative data-parallel algorithm
+(CSDPA) removes this bottleneck by cutting the input into chunks processed in
+parallel, but pays a heavy speculation overhead, since every chunk automaton
+after the first must start from all $|Q|$ DFA states. This project implements,
+optimizes and evaluates the \emph{reduced-interface DFA} (RI-DFA) recently
+proposed by Borsotti et al.~\cite{ridfa}, a multi-entry DFA that cuts the
+number of speculative starting states from $|Q|$ down to the state count
+$|\QN|$ of an equivalent NFA while retaining fully deterministic transitions.
+This project delivers a complete C++ RI-DFA engine (regex $\to$ Thompson NFA
+$\to$ RI-DFA construction $\to$ Nerode-based interface reduction $\to$ parallel
+reach phase with serial join) targeting scalar and, above all, vector
+architectures. Building and tuning this engine is only the means: the central
+question this research sets out to answer is how well the RI-DFA maps onto
+vector hardware and whether it can turn that hardware's data-level parallelism
+into a real recognition speedup. We engineer the reach phase for
+modern CPU micro-architecture with cache-conscious symbol-major transition
+tables, alphabet compression and a portable SIMD gather kernel, and benchmark
+it on ANMLZoo and AutomataZoo workloads against classic DFA-based CSDPA and the
+state-of-the-art matchers Hyperscan and Vectorscan on a 48-core machine. The result is negative. The gather kernel reaches an ${\sim}11\times$
+synthetic speedup only with full lanes, but on real patterns the RI-DFA's own
+speculation empties them - most paths die within a few characters and merging
+leaves one to four live chains - so the vector kernel runs $1.7$--$4\times$
+slower than the scalar loop. Vectorization pays off only for the rare
+wide-interface patterns that keep many paths alive.
+\end{abstract}
+
+% ═════════════════════════════════════════════════════════════════════════════
+% REPORT BLUEPRINT
+%
+%   1  Introduction                      [WRITTEN]
+%        context, serial bottleneck, CSDPA and its speculation overhead,
+%        the RI-DFA idea, project contributions, report organization
+%   2  The RI-DFA Recognizer             [WRITTEN]
+%        2.1  preliminaries: the classic DFA-based CSDPA (beta table +
+%             two prunings -> DFA; chunks, reach/join math, speculation cost)
+%        2.2  bridge: the RID = CSDPA whose CAs are RI-DFAs (purpose-built
+%             entries; CA1/CAc specialization; visualization pointer)
+%        2.3  RI-DFA construction (same beta, adapted prunings; incremental
+%             algorithm) and parallel operation (reach, join + interface fn)
+%        2.4  interface reduction by delegation (brief)
+%   3  The Scalar Substrate              [WRITTEN]
+%        the vehicle the vector kernel is built on
+%        3.1  engine architecture (brief: the sec-2 flow + interning and
+%             scratch-buffer design choices)
+%        3.2  cache-conscious tables, one solution per subsubsection with a
+%             per-step diagram [4 diagrams pending from the author]; no
+%             benchmark plots here (probe numbers quoted inline)
+%        3.3  threading model
+%   4  Vectorizing the Reach Phase        [WRITTEN]
+%        the research centerpiece: branchless SIMD reach kernel
+%        (sink, scale-2 gather, G-tile interleaving, lane compaction)
+%   5  Experimental Setup                [WRITTEN]
+%        platform, workloads (general idea only; details in repo),
+%        engines/baselines, methodology (reps, alternation, sweeps
+%        following the Java artifact, instrumented modes)
+%   6  Results                           [WRITTEN - post-merging re-run data]
+%        6.1 CONTEXT, scalar only: RI-DFA vs minimal-DFA CSDPA
+%            (2.6-17.9x at 2 threads, ~1ms floor at 10 threads,
+%            construction sizes, path decay, Java validation)
+%        6.2 THE GOAL: scalar vs vector RI-DFA - vector now loses
+%            everywhere (0.24-0.59 kernel-only); merging emptied the lanes
+%        6.3 Vectorscan gap 12-31x, 6.4 discussion
+%   7  Conclusions and Future Work       [WRITTEN]
+%        honest framing: underwhelming headline numbers; vectorization is
+%        the wrong axis for typical signatures (path decay starves lanes);
+%        future: path dedup, adaptive kernel, state-explosion campaign
+% ═════════════════════════════════════════════════════════════════════════════
+
+\section{Introduction} \label{sec:intro}
+
+Recognizing whether a text belongs to a regular language is one of the most
+widely executed computations in systems software: network intrusion detection,
+deep packet inspection, log scanning and bioinformatics pipelines all reduce
+to running finite automata (FA) over large byte streams. The textbook
+recognizer is a deterministic finite automaton (DFA): each input character
+costs a single transition-table lookup, so a serial scan runs in $O(n)$ for a
+text of length $n$. The weakness of this scheme on modern hardware is not the amount of
+computation - $n$ table lookups are few - but its strictly sequential
+structure: every lookup needs the state produced by the previous one, so
+the scan is a chain of $n$ dependent memory accesses that a single core
+must follow while the remaining cores of a modern multi-processor stay
+idle.
+
+The classical answer is the \emph{speculative data-parallel algorithm}
+(CSDPA)~\cite{holub,mytkowicz}: cut the input $x$ into $c$ chunks
+$y_1 y_2 \dots y_c$, process every chunk in parallel with an identical copy of
+the automaton (the \emph{chunk automaton}, CA), and finally \emph{join} the
+per-chunk results to check that at least one globally consistent run exists.
+The catch is speculation: the CA of chunk $y_i$, $i \geq 2$, cannot know in
+which state the upstream CA will end, so it must speculatively start a run
+from every state of the automaton. With a DFA of state set $Q$, the
+worst-case work grows from $O(n)$ to $O(n \times |Q|)$, and since powerset-constructed
+DFAs are often large, the parallel recognizer can end up slower than the
+serial one. Replacing the DFA with the (typically much smaller) NFA shrinks
+the speculation set to $|\QN|$ starting states, but an NFA run is
+nondeterministic: it carries a whole set of simultaneously active states,
+and every input character updates that set - a union of successor sets
+followed by an $\varepsilon$-closure - instead of performing one table
+lookup, which in practice costs more than the smaller speculation set
+saves~\cite{ridfa}.
+
+The \emph{reduced-interface device} (RID), introduced by Borsotti,
+Breveglieri, Crespi Reghizzi and Morzenti~\cite{ridfa}, escapes this
+dilemma. The RID is the counterpart of the CSDPA - the complete parallel
+recognizer - and what it replaces is the chunk automaton: each CA is now a
+\emph{reduced-interface DFA} (RI-DFA), a multi-entry DFA whose initial
+states correspond one-to-one to the NFA states, so a chunk needs only
+$|\QN| \ll |Q|$ speculative runs while every run keeps the
+one-lookup-per-character cost of a DFA. An RI-DFA on its own is only a
+chunk automaton, useless outside the device; only the assembled RID
+recognizes the language. The device is prior work, not a contribution of
+this project; we therefore define its construction and parallel operation
+once, in \cref{sec:ridfa}, and spend the rest of the report on the question
+that motivates this research - whether the RI-DFA's reach phase can be
+profitably executed on vector hardware - building the scalar C++ engine as
+the vehicle that question requires and then putting its vectorized reach
+kernel to the test.
+
+This research asks whether the RI-DFA can exploit the data-level parallelism of
+vector hardware: to answer it we build an independent implementation of the
+recognizer on commodity multi-core CPUs and, at its core, a branchless SIMD
+gather kernel whose behaviour on real workloads is the study's primary object.
+The work was carried out for the Advanced Computer Architecture course. The complete implementation, the benchmarks
+and this report live in the project repository at
+\url{https://github.com/hub-n/vector_ridfa}, which also contains
+interactive visualizers of the RI-DFA construction and of its parallel
+operation, and the full benchmark plots referenced in
+\cref{sec:results}.
+The contributions of the project are:
+
+\begin{itemize}
+	\item a complete, self-contained C++ engine implementing the full
+	pipeline of the RID (the complete parallel recognizer of
+	\cref{sec:rid}): regular
+	expression $\to$ Thompson NFA~\cite{thompson} $\to$
+	incremental RI-DFA construction $\to$ Nerode-based initial-state
+	reduction $\to$ multi-threaded reach phase $\to$ serial join phase, with
+	a reference implementation of the classic DFA-based CSDPA for
+	comparison (\cref{sec:ridfa});
+	\item a scalar substrate engineered to make the reach phase both
+	cache-friendly and vectorizable: alphabet-compressed,
+	symbol-major (transposed) transition tables with 16-bit entries for
+	cache-line sharing across speculative paths (\cref{sec:impl});
+	\item a portable, branchless
+	SIMD gather kernel built on Google Highway~\cite{highway} that maps the
+	independent speculative paths of a chunk onto vector lanes, advancing
+	up to 128 paths per instruction stream with a sink-augmented gather,
+	multi-tile interleaving and dead-path lane compaction, and the analysis
+	of where such a kernel can and cannot pay off (\cref{sec:vector});
+	\item an experimental evaluation on regular expressions from the public
+	ANMLZoo~\cite{anmlzoo} and AutomataZoo~\cite{automatazoo} benchmark
+	suites, run on a 48-core machine, comparing the RI-DFA recognizer
+	against serial and parallel DFA baselines and against the industrial
+	matchers Hyperscan~\cite{hyperscan} and Vectorscan~\cite{vectorscan},
+	complemented by micro-benchmarks isolating cache behavior, speculative
+	path decay and the scalar-versus-SIMD trade-off
+	(\cref{sec:setup,sec:results}).
+\end{itemize}
+
+\textbf{Report organization.} \Cref{sec:ridfa} presents the RI-DFA as
+background: the classic DFA-based CSDPA it builds on
+(\cref{sec:preliminaries}), the reduced-interface device that replaces its
+chunk automata (\cref{sec:rid}), the RI-DFA's construction and parallel
+operation (\cref{sec:construction}), and the interface reduction by
+delegation (\cref{sec:delegation}). \Cref{sec:impl} details the scalar
+substrate - the engine and its cache-conscious transition tables - on which
+\cref{sec:vector} builds the vectorized reach kernel. \Cref{sec:setup} gives
+the experimental setup, \cref{sec:results} the results, and
+\cref{sec:conclusions} concludes.
+
+\section{Background: The RI-DFA Recognizer} \label{sec:ridfa}
+
+\subsection{Preliminaries: the classic DFA-based CSDPA} \label{sec:preliminaries}
+
+Let $L \subseteq \Sigma^{*}$ be the regular language of a regular expression
+over the byte alphabet $\Sigma$. The expression is first converted, by the
+Thompson construction~\cite{thompson}, into an NFA
+$N = (\QN,\, \Sigma,\, \rho,\, q_0,\, F)$ with state set $\QN$, transition
+relation $\rho \subseteq \QN \times (\Sigma \cup \{\varepsilon\}) \times
+\QN$ - a triple $(q, \varepsilon, q')$ is a spontaneous move consuming no
+input - a single initial state $q_0$ and a single accepting
+state, $F = \{q_f\}$. For a set $p \subseteq \QN$ we write
+$\opmove(p, a) = \{\, q' \mid \exists q \in p:\ (q, a, q') \in \rho \,\}$ and
+$\clo(p)$ for the $\varepsilon$-closure of $p$. As usual, $2^{\QN}$ denotes
+the powerset of $\QN$, and an element $p \in 2^{\QN}$ is called a
+\emph{group-state}.
+
+Throughout, recognition is a binary decision: given the regular
+expression, the device consumes the full input text $x$ and answers
+ACCEPT iff $x \in L$, REJECT otherwise. Matching a long real-world text
+against a bare pattern from its first character to its last is, however,
+rarely the point - such a run fails on the first character that deviates
+from the pattern. What practical scanning asks is whether the pattern
+occurs somewhere in the text, and this is the same binary question about
+a different language: the pattern $R$ is wrapped as
+\texttt{.*(}$R$\texttt{).*}, so that ACCEPT means at least one occurrence
+of $R$ exists in $x$. All real-world benchmarks in this study use this
+search form (\cref{sec:workloads}).
+
+CSDPA parallelizes a DFA recognizer of $L$; which DFA is a free
+choice, and we fix the powerset DFA of the Thompson NFA throughout - for
+clarity, and because the RI-DFA will be carved from the very same
+construction, which makes the two directly comparable. Conceptually, the
+construction tabulates the subset transition function
+\begin{equation} \label{eq:delta}
+	\delta :\ 2^{\QN} \times \Sigma \;\to\; 2^{\QN},
+	\qquad \delta(p, a) \;=\; \clo(\opmove(p, a)) :
+\end{equation}
+given a group-state $p$ and a symbol $a$, put a finger on every NFA state
+in $p$, advance every finger along its $a$-transitions (following
+$\varepsilon$-moves), and the states now under the fingers form the
+destination group-state $\delta(p, a)$. Tabulated in full, $\delta$ is a
+table of $2^{|\QN|}$ rows - a perfectly valid transition function already,
+just one in which almost every row is useless. The DFA
+$A = (Q,\, \Sigma,\, \delta,\, \hat{q}_0,\, F_A)$ is obtained by
+\emph{clearing} the table with two prunings:
+\begin{enumerate}
+	\item \emph{reachability} - keep only the group-states reachable from
+	the initial state $\hat{q}_0 = \clo(\{q_0\})$;
+	\item \emph{productivity} - drop the group-states from which no
+	accepting group-state (one containing $q_f$) can be reached, i.e.\
+	those that cannot lie on a ``winning'' path.
+\end{enumerate}
+The rows that survive form the state set $Q$, and $F_A$ collects the
+group-states containing $q_f$.
+
+CSDPA then runs $A$ in parallel. The input string $x$, $|x| = n$, is
+segmented into $c \geq 2$ chunks $x = y_1 y_2 \dots y_c$ of
+approximately equal length, and chunk $y_i$ is assigned to a \emph{chunk
+automaton} $\mathrm{CA}_i$: a copy of $A$ in which all states are
+both initial and final, except that $\mathrm{CA}_1$ keeps the original
+initial state (its entry point is known) and $\mathrm{CA}_c$ the original
+accepting set $F_A$ (it is where acceptance is decided). The device
+operates in two phases:
+
+\begin{description}
+	\item[Reach phase (parallel).] Every $\mathrm{CA}_i$ scans its chunk
+	independently and concurrently. $\mathrm{CA}_1$ knows its entry point
+	and performs a single run from $\hat{q}_0$; every $\mathrm{CA}_i$,
+	$i \geq 2$, does not know the state in which $\mathrm{CA}_{i-1}$ will
+	finish, so it speculatively starts one run from every state of
+	$Q$. The result,
+	per chunk, is a mapping $\lambda_i : Q \to Q \cup \{\emptyset\}$ from
+	each \emph{possible initial state} (PIS) to the \emph{possible last
+	active state} (PLAS) reached after consuming $y_i$. A run that meets an
+	undefined transition is \emph{dead}: it is recorded as
+	$\lambda_i(p) = \emptyset$, which excludes $p$ from the domain
+	$\PIS_i = \mathrm{domain}(\lambda_i)$ used by the join.
+	\item[Join phase (serial).] The mappings are chained left to right,
+	maintaining the running set $\PLAS_i$ of possible last states:
+	\begin{equation} \label{eq:join-classic}
+		\PLAS_1 = \lambda_1(\hat{q}_0), \qquad
+		\PLAS_i = \lambda_i\bigl(\PLAS_{i-1} \cap \PIS_i\bigr),
+		\quad 2 \leq i \leq c ,
+	\end{equation}
+	rejecting as soon as some $\PLAS_i$ is empty and accepting iff
+	$\PLAS_c \cap F_A \neq \emptyset$. For DFA chunk automata the chaining
+	is a plain intersection, because the states a CA ends in and the states
+	the next CA starts from live in the same set $Q$. The join is serial,
+	but its cost depends only on $c$ and the automaton size, not on $n$.
+\end{description}
+
+The reach phase dominates the execution time, and its cost is the product
+of the chunk length and the number of speculative runs - the
+\emph{speculation cost}, $n \times |Q|$ in the worst case. This is the
+scheme's weakness: $Q$ is produced by a powerset construction, so $|Q|$ can
+grow as far as $2^{|\QN|}$, and every one of those states is a speculative
+entry.
+
+\subsection{From the CSDPA to the reduced-interface device} \label{sec:rid}
+
+The \emph{reduced-interface device} (RID) of Borsotti et
+al.~\cite{ridfa} is exactly the scheme above with one substitution: the
+chunk automata are copies not of $A$ but of a new automaton, the
+\emph{RI-DFA} $B$, obtained by clearing the same tabulated $\delta$
+differently (\cref{sec:construction}) - purpose-built for the
+chunk-automaton role.
+The difference in purpose is the whole idea. $A$ is a serial recognizer -
+its single entry $\hat{q}_0$ is baked into its construction, and promoting
+all of its states to entries afterwards is what makes CSDPA speculation as
+wide as $|Q|$. $B$ is instead constructed already knowing that a chunk
+automaton must be enterable in the middle of any run: its entries are fixed
+\emph{a priori} to the closures of the individual NFA states, so the
+speculation width stays confined to $|\QN|$ - one run per NFA state -
+no matter how many group-states the construction produces, while each run
+keeps the deterministic one-lookup-per-character cost of a DFA. The
+positional specialization is the same as in the classic scheme:
+$\mathrm{CA}_1$ is anchored at the single entry $\IRID = \clo(\{q_0\})$,
+$\mathrm{CA}_c$ accepts in
+$\FRID = \{\, p \in P \mid p \cap F \neq \emptyset \,\}$, and every
+intermediate CA is fully open (all entries initial, all states final). An
+interactive, step-by-step visualization of both constructions and of a
+complete parallel run is available in the project
+repository, under \texttt{visualizations/ridfa\_operation/}.
+
+\subsection{The RI-DFA: construction and parallel operation}
+\label{sec:construction}
+
+\subsubsection{Construction}
+
+The RI-DFA $B = (P,\, \Sigma,\, \delta^{B},\, \IB,\, F^{B})$ is obtained
+by clearing the same tabulated $\delta$ of \cref{eq:delta}, with the two
+prunings re-derived under the chunk-automaton reading. The entries are the \emph{initial-state
+interface}, one group-state per NFA state:
+\begin{equation} \label{eq:interface}
+	\IB \;=\; \bigl\{\, \clo(\{q\}) \;\bigm|\; q \in \QN \,\bigr\} .
+\end{equation}
+Reachability pruning therefore keeps everything reachable from any
+entry of $\IB$, not just from $\hat{q}_0$ - the rows that survive form the
+state set $P$, and we write $\delta^{B}$ for the cleared table.
+Productivity pruning disappears
+entirely: a chunk automaton must be stoppable anywhere, so all
+states are final ($F^{B} = P$), every group-state lies on a ``winning''
+path, and there is nothing to drop. Since $\hat{q}_0 = \clo(\{q_0\})$ is
+one of the entries, $A$'s reachable part is a subgraph of $B$; the extra
+states are the remaining singleton closures and whatever only they reach.
+In practice $B$ comes out only moderately larger than $A$
+(\cref{sec:res-construction}).
+
+As with $A$, materializing the $2^{|\QN|}$-row table of $\delta$ and
+clearing it is hopeless beyond toy automata; the practical construction is
+\emph{incremental}, building only the surviving part directly: seed the
+state set with the singleton closures of $\IB$, then expand group-states
+in discovery order, registering every newly produced one
+(\cref{list:build}). The construction touches each reachable group-state
+once per symbol, so it costs $O(|P| \times |\Sigma|)$ subset operations,
+a moderate constant factor over the classic NFA $\to$ DFA construction
+(\cref{sec:res-construction}).
+
+\begin{lstlisting}[label={list:build},caption={Incremental RI-DFA construction}]
+input:  NFA $N$ with states $\QN$, relation $\rho$, alphabet $\Sigma$
+output: RI-DFA $B$: states $P$, transitions $\delta^B$, interface $\IB$
+
+$P$ := $\{\, \clo(\{q\}) \mid q \in \QN \,\}$;   $\IB$ := $P$;   $\delta^B$ := $\emptyset$
+foreach $p \in P$ do              // worklist scan; states only appended
+	foreach $a \in \Sigma$ do
+		$p'$ := $\clo(\opmove(p, a))$
+		if $p' \neq \emptyset$ then
+			if $p' \notin P$ then $P$ := $P \cup \{p'\}$   // discover new group-state
+			$\delta^B$ := $\delta^B \cup \{\, p \xrightarrow{a} p' \,\}$
+end
+\end{lstlisting}
+
+\subsubsection{Parallel operation} \label{sec:reach} \label{sec:join}
+
+The two-phase operation of \cref{sec:preliminaries} is retained wholesale -
+segmentation, one chunk automaton per chunk, a parallel reach followed by a
+serial join. A single structural difference propagates through it: a DFA
+chunk automaton maps group-states to group-states
+($\lambda_i : Q \to Q \cup \{\emptyset\}$), whereas a RI-DFA chunk
+automaton starts its runs at the entries - closures of single NFA
+states - and ends them in arbitrary group-states, so its mapping has the
+asymmetric type $\lambda_i : \IB \to P \cup \{\emptyset\}$.
+
+\begin{description}
+	\item[Reach phase (parallel).] Exactly as before: $\mathrm{CA}_1$ knows
+	its entry point and performs a single run, now from $\IRID$ - the work
+	of a serial DFA scan of $y_1$ - and every $\mathrm{CA}_i$, $i \geq 2$,
+	speculatively starts one run per entry, the entries now being the
+	$|\IB| \leq |\QN|$ closures of $\IB$ rather than all $|Q|$ states:
+	\begin{equation} \label{eq:lambda}
+		\lambda_i :\ p \;\longmapsto\; \delta^{B}(p,\, y_i)
+		\qquad p \in \IB ,
+	\end{equation}
+	with $\lambda_i(p) = \emptyset$ recording a dead run exactly as in the
+	classic scheme. (A dead run is a property of the recorded
+	result, not of the control flow - how an implementation arrives
+	at the $\emptyset$ is left free, \cref{sec:simdkernel} - and on real
+	inputs most speculative runs die within a few characters,
+	\cref{sec:res-speculation}.) The overall reach-phase work is bounded by
+	$|y_1| + \sum_{i=2}^{c} |y_i| \times |\IB| \leq n \times |\QN|$
+	transitions, against $n \times |Q|$ for the DFA-based CSDPA - the
+	entire speedup argument of the RI-DFA rests on $|\QN| \ll |Q|$, and
+	\cref{sec:delegation} shrinks the entry set once more.
+	\item[Join phase (serial).] The chaining recurrence of
+	\cref{eq:join-classic} survives with one insertion forced by the type
+	asymmetry above: the group-states a CA ends in are no longer the
+	entries the next CA started from, so the plain intersection at the
+	chunk boundary no longer typechecks. The \emph{interface function}
+	$\ifun : 2^{P} \to 2^{\IB}$ restores it, dissolving each reached
+	group-state into its member NFA states and mapping every member to its
+	entry closure,
+	\begin{equation} \label{eq:ifun}
+		\ifun(S) \;=\; \bigl\{\, \clo(\{q\})
+		\;\bigm|\; q \in p,\ p \in S \,\bigr\} ;
+	\end{equation}
+	everything else is retained verbatim:
+	\begin{equation} \label{eq:join}
+		\PLAS_1 = \lambda_1(\IRID), \qquad
+		\PLAS_i = \lambda_i\bigl(\, \ifun(\PLAS_{i-1}) \cap \PIS_i \,\bigr),
+		\quad 2 \leq i \leq c ,
+	\end{equation}
+	rejecting as soon as some $\PLAS_i$ is empty and accepting iff
+	$\PLAS_c \cap \FRID \neq \emptyset$ (\cref{list:join}). Theorem~1
+	of~\cite{ridfa} proves the device accepts exactly $L(N)$: the union of
+	the NFA states inside $\PLAS_i$ equals the set of states $N$ itself
+	reaches after reading $y_1 \dots y_i$, so no accepting run is lost by
+	the chunked, speculative execution and none is invented. Each of the
+	$c - 1$ join steps touches at most $|\IB|$ group-states of at most
+	$|\QN|$ members each, so the whole join costs
+	$O(c \times |\IB| \times |\QN|)$ - independent of $n$, and a negligible
+	share of the recognition time in practice (\cref{sec:res-endtoend}).
+\end{description}
+
+\begin{lstlisting}[label={list:join},caption={Serial join phase}]
+input:  mappings $\lambda_1 \dots \lambda_c$, interface $\ifun$, accepting set $\FRID$
+output: ACCEPT iff $y_1 \dots y_c \in L(N)$
+
+$\PLAS$ := $\{\lambda_1(\IRID)\}$ minus dead runs
+if $\PLAS$ $= \emptyset$ then return REJECT
+for $i$ := $2$ to $c$ do
+	$S$ := $\ifun(\PLAS)\, \cap\, \mathrm{domain}(\lambda_i)$     // consistent seeds
+	$\PLAS$ := $\{\, \lambda_i(p) \mid p \in S \,\}$ minus dead runs
+	if $\PLAS$ $= \emptyset$ then return REJECT
+end
+return ACCEPT iff $\PLAS \cap \FRID \neq \emptyset$
+\end{lstlisting}
+
+\subsection{Reducing the interface by delegation} \label{sec:delegation}
+
+The speculation cost is proportional to the number of distinct
+entries, and $\IB$ can be shrunk once more. $B$ is deterministic, so its
+states admit the standard Myhill--Nerode language-equivalence relation,
+computable by partition refinement over $P \cup \{\mathit{dead}\}$.
+Following Sect.~4 of~\cite{ridfa}, the partition is applied only to
+the interface: whenever two entries $\clo(\{q\})$ and $\clo(\{q'\})$ fall
+in the same class, one NFA state becomes the \emph{representative} and the
+other \emph{delegates} its initial role to it. No states are merged and
+the transition graph is untouched - merging language-equivalent states
+wholesale would confound the PIS and PLAS sets the join depends on, and
+merging two initial states can even re-introduce
+nondeterminism~\cite{ridfa}. Delegation only (i) replaces the speculative
+seed set by the reduced interface
+$\IBmin = \{\, \clo(\{q\}) \mid q \ \text{is a representative} \,\}$, over
+which the reach phase then iterates in place of $\IB$, and (ii) reroutes
+the interface function, which now maps every NFA state $q$ to
+$\clo(\{\mathrm{delegate}(q)\})$. Theorem~2 of~\cite{ridfa} guarantees
+equivalence: every run dropped by the downgrade starts in a state with the
+same language as its delegate, so no accepting computation is lost and
+none is added. On the benchmark patterns of this study, delegation roughly
+halves the interface (\cref{sec:res-construction}).
+
+\section{The Scalar Substrate} \label{sec:impl}
+
+A vector kernel cannot stand on its own: it needs an engine that builds the
+automaton, data structures the gather can index efficiently, and a parallel
+driver that feeds it chunks. This section describes that substrate - the
+vehicle the vector kernel of \cref{sec:vector} is built on. The engine is a
+self-contained
+C++17 program with no external dependencies beyond the vendored headers of
+the Google Highway SIMD library~\cite{highway}. We cover its architecture
+(\cref{sec:arch}), the cache-conscious transition-table engineering that
+makes the reach phase both cache-friendly for the scalar loop and
+gather-coherent for the vector kernel (\cref{sec:tables}), and the threading
+model that ties the chunks together (\cref{sec:threading}). This section
+presents only the concepts and the design reasoning; the measured effect of
+every choice is the subject of \cref{sec:results}.
+
+\subsection{Engine architecture} \label{sec:arch}
+
+The engine is one C++17 binary implementing the flow of \cref{sec:ridfa}
+end to end: the regular expression is parsed (literals, character classes,
+the \texttt{.} wildcard, escapes, grouping, alternation and the
+\texttt{*}/\texttt{+}/\texttt{?} quantifiers) and translated into a
+Thompson NFA; the incremental construction of \cref{list:build} builds the
+RI-DFA and delegation reduces its interface; the recognizer then runs the
+parallel reach and the serial join over the input. The DFA-based CSDPA
+baseline is implemented in the same binary on the same front end, so
+cross-engine comparisons isolate exactly the recognizer under test.
+
+Two design choices from \cref{sec:construction} shape all the data
+structures. First, group-states are \emph{interned}: each group-state is
+canonicalized by sorting its member indices, and the resulting vector is
+hashed to a dense integer index the first time it appears. For example,
+the group-state $\{q_7, q_2, q_5\}$ is stored as the sorted vector
+$(2, 5, 7)$; on first sight it is assigned the next free index, say $12$,
+and every later production of $(2, 5, 7)$ finds $12$ in the hash table -
+so a transition-table cell holds the integer $12$, and comparing two
+group-states is an integer comparison rather than a set comparison. Every
+later phase - construction, Nerode refinement, reach, join - manipulates
+only these integers; set operations on NFA states happen once per
+discovered group-state, never per input character. Second, the subset
+operations of the builder use reusable scratch buffers (a mark array plus
+an append vector) rather than per-call set objects, which keeps the
+construction allocation-free on its hot path.
+
+\subsection{Cache-conscious transition tables} \label{sec:tables}
+
+The construction of \cref{sec:construction} produces its transition table
+in the layout that is most natural to build: \emph{row-major}, one row of
+256 32-bit next-state indices per group-state
+($\mathrm{next} = T[\,\mathit{state} \times 256 + \mathit{byte}\,]$),
+appended row by row as group-states are discovered - 1\,KB of table per
+state (\cref{fig:layout-original}). This layout is kept for the cold
+phases (construction, Nerode refinement), but it is a poor fit for the
+reach phase, and three changes - applied one at a time in the diagrams
+below - turn it into the hot-path layout.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{row_major.png}
+\caption{The construction-friendly layout: row-major, one 1\,KB row of 256 32-bit entries per group-state.}
+\label{fig:layout-original}
+\end{figure}
+
+\subsubsection{Symbol-major transposition}
+
+A serial DFA scan follows a single state trajectory, so it only ever
+consults the transition-table entries along that trajectory, and the
+row-major layout serves it well. The reach phase breaks this assumption:
+it advances $|\IBmin|$ trajectories per chunk concurrently, and at any
+instant the active paths occupy unrelated states, so one character step
+consults a single 4-byte entry in each of many 1\,KB-apart rows. The
+useful fraction of every fetched 64-byte cache line is minimal and the
+effective footprint approaches the whole table,
+$|P| \times 256 \times 4$\,B - once that footprint outgrows the cache,
+nearly every character of nearly every speculative path pays for a memory
+access. The fix follows from an access-pattern observation: within one
+chunk, all speculative paths consume the same byte sequence - they differ
+only in the state they are in. Transposing the table to
+\emph{symbol-major} order
+($\mathrm{next} = T[\,\mathit{byte} \times |P| + \mathit{state}\,]$)
+makes the next-state entries of all states, for a given input byte, one
+contiguous $|P|$-long column: paths advancing in lockstep over the same
+byte hit the same column, and nearby state indices share cache lines
+instead of sitting 1\,KB apart (\cref{fig:layout-symbolmajor}) -
+precisely the coalescing that the vector gather kernel of
+\cref{sec:simdkernel} exploits, and which already helps the scalar path:
+the hot set shrinks from the whole table to the columns of the bytes the
+chunk actually reads.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{sym_major.png}
+\caption{After symbol-major transposition: one contiguous column per byte value; all speculative paths of a chunk read the column of the current input byte.}
+\label{fig:layout-symbolmajor}
+\end{figure}
+
+\subsubsection{Alphabet compression}
+
+The transposed table still dedicates one column to each of the 256
+possible byte values, although a typical pattern recognizes only a few
+dozen distinct bytes - every column for an unrecognized byte holds nothing
+but dead transitions, yet occupies $|P|$ entries of memory. Compression
+removes this waste: the bytes that actually occur in the NFA get dense
+column indices $0 \dots |\Sigma|-1$, and every unrecognized byte maps,
+through a 256-entry class map, to one shared \emph{dead class} whose
+single column is entirely dead (\cref{fig:layout-compressed}). An
+out-of-alphabet byte thus costs exactly one indexed load like any other
+byte - no branch - and the table shrinks from $256$ to $|\Sigma|+1$
+columns. One caveat follows directly from the search form of
+\cref{sec:preliminaries}: the wrapping \texttt{.*} matches every byte, so
+real-world substring search always forces the full alphabet,
+$|\Sigma| = 256$, and the class map degenerates to the identity -
+compression pays only for anchored, narrow-alphabet matching. The
+class-map lookup adds one load per character to a 256-entry table that
+never leaves L1; the compression is kept for its footprint reduction,
+which grows the range of automata whose hot table fits in cache.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{alphabet_compr.png}
+\caption{After alphabet compression: $|\Sigma|$ live columns plus one shared dead-class column, indexed through the \texttt{sym\_class} byte $\to$ class map.}
+\label{fig:layout-compressed}
+\end{figure}
+
+\subsubsection{16-bit entries}
+
+One inefficiency remains inside each column: the entries are 32-bit
+indices, although no benchmark automaton in this study comes near the
+$65{,}535$ states a 16-bit index can address - half of every fetched
+cache line is spent on bytes that are always zero. Narrowing the entries
+to \texttt{uint16} (the sentinel $\mathtt{0xFFFF}$ encodes the dead
+transition; the ceiling is revisited in \cref{sec:conclusions}) halves the
+table footprint again and doubles the states per 64-byte cache line (32
+vs.\ 16), which doubles the probability that two speculative paths reading
+the same column land in the same line - the intra-line sharing that the
+gather kernel converts directly into fewer memory transactions. This
+yields the final hot-path layout (\cref{fig:layout-final}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{uint16.png}
+\caption{The final hot-path layout: compressed symbol-major columns of 16-bit entries, 32 states per 64-byte cache line.}
+\label{fig:layout-final}
+\end{figure}
+
+\subsection{Threading model} \label{sec:threading}
+
+The parallel driver is deliberately simple, because chunk independence is
+the core of the CSDPA itself: the chunks are processed independently by
+construction, and nothing in the scan requires the workers to interact.
+The input is split into $c$ contiguous chunks whose lengths differ by at
+most one character, and one worker thread is spawned per chunk. The first
+worker runs the single anchored path of $\mathrm{CA}_1$ with the scalar
+loop - with one path there is nothing to vectorize - while workers
+$2 \dots c$ execute the reach kernel (vector where supported, scalar
+otherwise) over $\IBmin$. All workers read the same immutable RI-DFA
+tables built once up front (symbol-major, sink variant, class map, seed
+list), and each writes only its own $\lambda_i$ map, so there is no
+synchronization and no communication between chunks. The main thread
+joins the workers and then executes the serial join of \cref{sec:join}.
+Chunk count, kernel selection and interleave factor are all
+runtime-configurable.
+
+\section{Vectorizing the Reach Phase} \label{sec:vector} \label{sec:simdkernel}
+
+Serial recognition is an embarrassingly sequential problem - one dependent
+table lookup after another. Chunked speculation turns it into an
+embarrassingly parallel one, at two levels: the $c$ chunks are mutually
+independent (\cref{sec:preliminaries}), and within one chunk the
+$|\IBmin|$ speculative paths are mutually independent as well, all
+consuming the same bytes. The threading model of \cref{sec:threading}
+exploits the first level; this section exploits the second, whose shape is
+exactly that of a SIMD \emph{gather}: pack path states into the lanes of a
+vector register, and one gather instruction per input character resolves
+the $\delta^{B}(\mathit{state}, \mathit{byte})$ lookup for all lanes at
+once. The kernel is written against Google Highway~\cite{highway} with
+static dispatch: the same source compiles to AVX-512 (16 lanes), AVX2 (8
+lanes) or a portable fallback, and a runtime gate enables it only where
+the ISA has native hardware gather (x86 AVX2 and up) - on targets where
+Highway would emulate the gather lane by lane the scalar engine is faster,
+so the reach phase silently stays scalar there. Three problems had to be
+solved to make the hot loop truly branch-free.
+
+\textbf{Dead paths: the sink state.} The scalar loop can simply stop when
+a path dies; a vector lane cannot. Excluding dead lanes by masking would
+require testing every lane after every character and branching on the
+outcome - reintroducing, per character, exactly the data-dependent
+control flow the branchless design is meant to avoid. Instead the kernel
+gathers from a \emph{sink-augmented} copy of the symbol-major table with
+one extra row: an artificial state $\mathit{SINK} = |P|$ whose entry in
+every column is itself, and which also replaces every dead entry. A dead
+lane therefore remains at the sink, self-looping - in bounds, branch-free
+- until the next compaction point (below), where it is dropped and
+eventually reported as $\emptyset$ exactly as \cref{sec:reach}
+prescribes; the mapping produced is bit-identical to the scalar one.
+
+\textbf{16-bit entries vs.\ 32-bit gathers.} No x86 ISA offers a 16-bit
+gather, and widening the table back to int32 would forfeit the cache wins
+of \cref{sec:tables}. The kernel instead issues a 32-bit gather at byte
+offset $2 \times \mathit{state}$ into the \texttt{uint16} table - on x86
+this folds into the gather instruction's scale factor at zero ALU cost -
+and masks each lane down to its low 16 bits. The one-halfword over-read
+of the last table entry lands in guard padding appended to the sink
+table.
+
+\textbf{Gather latency: multi-tile interleaving.} A single vector of
+lanes makes the loop a pure latency chain: gather results feed the next
+gather's indices, so the loop advances at one gather latency (not
+throughput) per character. But path independence means the paths need not
+share one vector: the kernel interleaves $G$ independent \emph{tiles} -
+$G$ vectors of $\mathit{VLEN}$ paths each, advanced over the same byte in
+the same iteration - pipelining $G$ independent gather chains that the
+out-of-order core overlaps (\cref{fig:tilepipeline}). The useful $G$ is bounded on both sides:
+below by the gather latency-to-throughput ratio, under which chains are
+too few to hide the latency, and above by the register budget, since the
+tile states must stay resident in vector registers. The kernel therefore
+derives $G$ from the architectural vector register file - as many tiles
+as fit alongside the loop's constants without spilling; on AVX-512, for
+example, 32 vector registers at 16 lanes per tile give $G = 8$, and on
+AVX2 16 registers give $G = 4$. To make register residency a property of
+the code rather than a compiler heuristic, the $G$ tile states are
+carried as $G$ separate register-resident values (a tuple of vectors, not
+an addressable array), so the dependency chains never round-trip the
+stack; each $G$ is a fully unrolled compile-time instantiation selected
+by a runtime dispatch, and workloads with fewer than $G$ live tiles run a
+shorter interleaved tail. With $G = 8$ tiles of 16 lanes, one instruction
+stream advances up to 128 speculative paths.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.82\linewidth]{pipeline_tile.png}
+\caption{Multi-tile interleaving of the reach kernel. Top: a single tile
+advanced alone turns the loop into one gather-latency chain - each gather
+feeds the next gather's indices, so the tile makes one step per gather
+latency. Bottom: $G$ independent tiles ($T1, T2, T3, \dots$) are advanced
+over the same byte in staggered fashion, so their gather chains overlap in
+the out-of-order core and the loop advances at gather throughput rather
+than latency.}
+\label{fig:tilepipeline}
+\end{figure}
+
+\textbf{Lane compaction and convergence merging.} Left alone, the
+branchless kernel would carry dead lanes to the end of the chunk, even
+though most speculative paths die shortly after their chunk begins
+(\cref{sec:res-speculation}) - and the surviving lanes are redundant in a
+second way: the RI-DFA is deterministic, so two paths occupying the same
+state at the same input position have identical futures, and once equal
+they stay equal forever. The production kernel therefore runs in phases
+of 64 characters and cleans the lane set at every phase boundary. Dead
+lanes are dropped and the survivors packed to the front of the state
+array with one vector compress-store per tile (\texttt{vpcompressd} on
+AVX-512); then, among lanes that converged to the same state, only one
+representative is kept - each dropped duplicate records its
+representative in a \emph{merge forest} (path id $\to$ representative
+path id), and when the chunk ends every merged path inherits its root's
+final state, or its death, through the forest.
+A parallel array of path identifiers is carried
+through the compactions so that every result lands in the right
+$\lambda_i$ entry. Because convergence is permanent, checking only at
+phase boundaries still catches every merge at the cost of at most one
+phase of duplicated work, and a dead lane likewise costs at most one
+phase rather than the rest of the chunk. The scalar reach loop applies
+the same phase-and-merge scheme, so both kernels perform the same decayed
+amount of work and produce bit-identical mappings; under
+search-wrapping, the active set typically collapses toward a single
+``searching'' path regardless of its starting width, and the tile count
+shrinks with it.
+
+\section{Experimental Setup} \label{sec:setup}
+
+\subsection{Platform} \label{sec:platform}
+
+All measurements were taken on a 48-core Intel Xeon Gold 6418H (Sapphire
+Rapids, 2.1\,GHz base) Linux server: a single socket exposing 48
+physical cores with SMT disabled, so the thread counts of the
+sweeps map one-to-one onto cores. The CPU implements the AVX-512 subset
+the vector kernel requires
+(\texttt{F/CD/BW/}\allowbreak\texttt{DQ/VL}), so the gather kernel runs
+with 16 lanes per tile and the register-file-derived interleave factor
+$G = 8$ (\cref{sec:simdkernel}). Each core owns a 32\,KB L1D and a 4\,MB
+L2 as exposed by the platform, with a 16\,MB shared L3 and a single NUMA
+node - these are the capacities the layout probes of \cref{sec:tables}
+observe, which places their cache cliff at the L2 boundary.
+The machine has 128\,GB of RAM and runs Ubuntu~22.04 (kernel
+5.15); it is a KVM guest on shared university infrastructure, so absolute
+timings carry the noise of a virtualized host - mitigated by the
+repetition counts and by the back-to-back A/B methodology of
+\cref{sec:methodology}, which compares engines within the same run rather
+than across sessions.
+
+The software configuration is fully reproducible from the repository. The
+engine and every benchmark harness are built from the same C++17 sources
+with \texttt{g++}~11.4 at \texttt{-O2}; binaries that exercise the vector
+kernel are
+compiled with \texttt{-march=native}, while the scalar reference binaries
+are deliberately built without the host vector ISA so that scalar
+measurements can never silently benefit from auto-vectorization. The only
+bundled dependency is the vendored Google Highway~\cite{highway} headers
+(static dispatch, no library to link). The industrial baseline is
+Vectorscan~5.4.12~\cite{vectorscan} - the maintained fork of
+Hyperscan~\cite{hyperscan} exposing the same API - built statically from
+source by a bootstrap script in the repository; the original authors'
+reference implementation~\cite{ridfa} runs from their published artifact
+JAR on a Java~19 runtime.
+
+\subsection{Workloads} \label{sec:workloads}
+
+\textbf{Real-world signatures.} Eight single patterns are drawn from the
+public ANMLZoo~\cite{anmlzoo} and AutomataZoo~\cite{automatazoo} suites,
+covering the shapes that occur in practice: protein motifs built from
+small per-position character classes, flat and nested literal
+alternations from intrusion-detection web and file signatures, and one
+long signature with \texttt{.*} gaps. The inputs are not generated
+either: each pattern is matched, in the search form of
+\cref{sec:preliminaries}, against the corpus its own suite ships for it -
+real protein sequences and captured network traffic - sliced at build
+time into prefixes of five lengths from 62.5\,kB to 1\,MB. Two documented
+patterns are excluded from the timed sweeps because they explode under
+the search wrapping (the Brill POS-tagging rule, whose negated classes
+give a 3068-state NFA) or under determinization of a bounded gap (the
+\texttt{snort\_modem} banner signature); both reappear in the path-decay
+analysis of \cref{sec:results}. A further six patterns from the
+Automatark collection~\cite{automatark} - intrusion-detection header
+rules, web and content-matching patterns, and generated
+deep-packet-inspection signatures - enter the automaton-size comparison
+only (\cref{sec:res-construction}). The exact signatures, their source
+files and per-pattern notes are documented in the repository under
+\texttt{engine/bench\_thirdparty/}.
+
+\textbf{Synthetic families.} Two artificially generated workloads
+complement the suite patterns. The state-explosion family
+$\texttt{[ab]*a[ab]\{}k\texttt{\}}$ ($|P| \approx 2^{k+1}$) sweeps the
+transition-table size across the cache hierarchy for the layout probes;
+the \emph{bigdata} benchmark - the $k=3$ member of the same family, run
+over six geometrically increasing repetitions of an accepted text piece -
+mirrors the benchmark shipped with the authors' artifact and is used for
+the C++-versus-Java comparison.
+
+\subsection{Engines under comparison} \label{sec:baselines}
+
+\begin{itemize}
+	\item \textbf{CSDPA-DFA (scalar)} - the classic speculative parallel
+	recognizer of \cref{sec:preliminaries} over the minimal DFA
+	(the powerset DFA trimmed and merged by Nerode equivalence): fewer
+	states means fewer speculative runs per chunk, making this the fair
+	classic counterpart of the RI-DFA's interface reduction.
+	\item \textbf{RI-DFA, scalar and vector} - the recognizer of this
+	report, with the reach kernel forced scalar or dispatched to the
+	AVX-512 gather path (\cref{sec:simdkernel}); both produce
+	bit-identical mappings, so any timing difference is kernel-only.
+	\item \textbf{Reference Java implementation} - the artifact published
+	with~\cite{ridfa}, driven by a thin wrapper on the same texts and
+	thread counts as our C++ engine; it validates the reimplementation
+	before any cross-engine claims are made.
+	\item \textbf{Vectorscan (Hyperscan API)} - the industrial matcher,
+	compiled in block mode with \texttt{DOTALL} (its native equivalent of
+	the \texttt{.*(}$R$\texttt{).*} wrapping). Hyperscan has no
+	chunk-parallel mode - its scan of one text is inherently serial, which
+	is precisely the RI-DFA's motivation - so the crossover experiment
+	runs it single-threaded against the RI-DFA thread sweep.
+\end{itemize}
+
+\subsection{Measurement methodology} \label{sec:methodology}
+
+Every timed quantity is wall-clock time (\texttt{steady\_clock}) averaged
+over $R$ repetitions - $R = 3$ for the suite sweeps and the Java
+comparison, $R = 5$ for the reach-kernel A/B and the Vectorscan crossover
+- after an untimed warm-up run of the same configuration. Within each
+(text, thread-count) cell the engines under comparison are measured
+back-to-back, with their order alternated between cells so that any
+residual cache-warming bias cancels out of the side-by-side ratios.
+
+Thread sweeps follow the harness they belong to. The suite benchmarks
+sweep 2 to 66 threads in steps of 8 - the sweep shape of the authors'
+Java artifact, adopted so that the C++ and Java measurements are directly
+comparable - with the chunk count always equal to the thread count (one
+worker per chunk, \cref{sec:threading}), on all five prefix lengths. The
+reach-kernel A/B sweeps chunk counts 2--48 and times the reach phase both
+end-to-end and serialized - all chunks executed one after another on a
+single core - so the scalar-versus-gather difference is isolated from
+thread-spawn and join overhead. The Vectorscan crossover sweeps the
+RI-DFA from 1 to 48 threads against the single-threaded baseline on the
+same 1\,MB inputs.
+
+Two instrumented (untimed) modes complete the picture in
+\cref{sec:results}: a transition-counting pass reports the number of
+executed table transitions per engine, giving a hardware-independent
+measure of speculative work; and the path-decay tool runs the reach phase
+while recording, per input character, how many of the $|\IBmin|$
+speculative paths are still alive and how many distinct states they
+occupy, for both anchored and search-wrapped variants of each signature.
+Finally, the cache-layout comparisons of \cref{sec:tables} are measured
+with single-threaded probe binaries differing only in the one-line table
+lookup, run under \texttt{perf stat} hardware counters (instructions, L1D
+loads/misses, last-level loads/misses) over identical workloads.
+
+\section{Results} \label{sec:results}
+
+The results fall into two parts. The first
+(\cref{sec:res-scalar}) compares the plain, scalar RI-DFA against the
+scalar minimal-DFA CSDPA - no vectorization anywhere. This comparison is
+context rather than the objective of this research: it characterizes the
+device itself, and - crucially for the vector result that follows - it
+exposes the path-decay dynamics (\cref{sec:res-speculation}) that later
+decide whether the gather kernel has any lanes to work with. The second
+part (\cref{sec:res-simd}) is the study this work targets: the same RI-DFA
+with the reach phase executed by the scalar loop versus the vector gather
+kernel of \cref{sec:vector}. The comparisons against the reference Java
+implementation and the industrial matcher close the section. All benchmark curves are available as
+interactive HTML plots in the repository
+(\texttt{visualizations/bench\_run\_plots/}); for clarity, the paper
+reports only brief tables drawn from the same data.
+
+\subsection{Scalar RI-DFA versus the classic DFA-based CSDPA}
+\label{sec:res-scalar}
+
+\subsubsection{Automaton construction and interface sizes}
+\label{sec:res-construction}
+
+\Cref{tab:construction} reports the sizes of all the automata in play:
+the upper block covers every timed suite pattern in its search-wrapped
+\texttt{.*(}$R$\texttt{).*} form; the lower block adds the six
+Automatark patterns of \cref{sec:workloads}, which enter the size
+comparison only. They widen the report with further real-world scenarios -
+header rules, content matchers, generated deep-packet-inspection
+signatures - and their wide character classes push the constructions an
+order of magnitude beyond the suite patterns.
+Two structural observations hold across the board. First,
+the RI-DFA is only moderately larger than the powerset DFA - $|P|$ is
+$2$--$4\times$ $|A|$ - confirming that seeding the construction from all
+singleton closures does not blow the state set up, and even the largest
+$|P|$ in the table uses under $5\%$ of the \texttt{uint16} table
+ceiling. Second,
+the reduced interface is consistently about half the NFA:
+$|\IBmin| / |\QN| \approx 0.4$--$0.5$, so delegation removes a large share
+of the $\varepsilon$-closure seeds on top of the already-deduplicated
+$\IB$ - a ratio the tenfold-larger Automatark automata reproduce
+exactly.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrrrrrr@{}}
+		\toprule
+		benchmark & $|\QN|$ & $|A|$ & $|A_{min}|$ & $|P|$ & $|\IBmin|$ & $|P|/|A|$ & $|\IBmin|/|A_{min}|$ \\
+		\midrule
+		\texttt{protomata} (ANMLZoo)       & 60  & 61  & 17 & 119 & 31 & 2.0 & 1.8 \\
+		\texttt{snort} (ANMLZoo)           & 50  & 35  & 11 & 85  & 20 & 2.4 & 1.8 \\
+		\texttt{snort\_id3} (ANMLZoo)      & 28  & 19  & 7  & 45  & 14 & 2.4 & 2.0 \\
+		\texttt{poweren} (ANMLZoo)         & 112 & 141 & 41 & 347 & 56 & 2.5 & 1.4 \\
+		\texttt{protomata} (AutomataZoo)   & 68  & 79  & 28 & 145 & 35 & 1.8 & 1.3 \\
+		\texttt{snort\_jquery} (AutomataZoo)   & 104 & 101 & 49 & 203 & 53 & 2.0 & 1.1 \\
+		\texttt{snort\_filemagic} (AutomataZoo) & 72  & 38  & 10 & 114 & 35 & 3.0 & 3.5 \\
+		\texttt{snort\_lha} (AutomataZoo)  & 42  & 25  & 6  & 65  & 22 & 2.6 & 3.7 \\
+		\midrule
+		\texttt{snort\_ua\_malware} (Automatark)  & 1056 & 563 & 19 & 1883 & 528 & 3.3 & 27.8 \\
+		\texttt{snort\_install\_mac} (Automatark) & 796  & 431 & 35 & 1225 & 399 & 2.8 & 11.4 \\
+		\texttt{regexlib\_img\_src} (Automatark)  & 1098 & 578 & 11 & 1927 & 549 & 3.3 & 49.9 \\
+		\texttt{regexlib\_ipv4} (Automatark)      & 486  & 209 & 12 & 743  & 204 & 3.6 & 17.0 \\
+		\texttt{becchi\_dotstar} (Automatark)     & 1422 & 985 & 85 & 2742 & 711 & 2.8 & 8.4 \\
+		\texttt{becchi\_exact} (Automatark)       & 102  & 97  & 48 & 197  & 52 & 2.0 & 1.1 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Automaton sizes for the search-wrapped patterns: Thompson
+	NFA ($\QN$), powerset DFA ($A$), minimal DFA ($A_{min}$), RI-DFA
+	group-states ($P$) and reduced interface ($\IBmin$). The two rightmost
+	columns are the size ratios discussed in the text. The upper blocks are
+	the timed suite patterns; the lower block holds the Automatark
+	patterns, which enter the size comparison only (sources and
+	translations in \texttt{engine/bench\_thirdparty/automatark/}).}
+	\label{tab:construction}
+\end{table}
+
+The third observation is the surprising one: on every pattern in the
+table - timed or construction-only - the minimal DFA is smaller than the
+reduced interface, as the $|\IBmin| / |A_{min}|$ column makes plain:
+$1.1$--$3.7$ on the timed patterns, and up to $50$ on the Automatark set.
+Search-wrapped real-world signatures do not state-explode - the wrapping
+\texttt{.*} collapses the powerset - so the static speculation argument
+$|\IBmin| \ll |Q|$, the RI-DFA's raison d'\^etre, is actually reversed
+here: the classic CSDPA gets to speculate over fewer starting states than
+the RI-DFA. The two documented patterns where the static argument does
+hold are precisely the ones excluded from the timed sweeps in
+\cref{sec:workloads}: the bounded-gap signature
+($|A_{min}| \approx 332$ vs.\ $|\IBmin| \approx 71$) and the
+negated-class rule whose wrapped powerset DFA is not buildable at all
+while its RI-DFA is ($|\IBmin| = 1539$). That the RI-DFA still wins the
+timed comparisons below is due to a dynamic effect the state counts do
+not show.
+
+\subsubsection{Speculation dynamics: path decay}
+\label{sec:res-speculation}
+
+\Cref{tab:decay} shows that effect directly. On the widest-interface timed pattern, the 56
+speculative paths of each chunk collapse within one--two characters to
+${\sim}11$, settle at 8 alive for the rest of the chunk, and those 8 paths
+occupy only 4 distinct states. The other suite patterns decay even
+harder: 14--35 seeds drop to 4 alive (2 distinct states) after a handful of
+characters, and in the anchored (unwrapped) variants every
+speculative path dies outright. The reason the classic CSDPA cannot exploit
+the same effect is completeness: the minimal DFA of a wrapped pattern has
+no undefined transitions, so its $|A_{min}|$ speculative runs never
+die - every run walks its full chunk. The effective per-chunk work ratio is
+therefore not the static $|\IBmin| / |A_{min}|$ (which is $> 1$) but
+$\text{(surviving distinct RI-DFA paths)} / |A_{min}|$ - with
+converged paths merged, roughly $2/17$ to $4/41$ -
+and this is what the end-to-end numbers below reflect. On the anchored
+synthetic \emph{bigdata} benchmark the picture inverts once more: over the
+two-letter alphabet the RI-DFA is nearly complete too, little decays, and
+the instrumented transition counts show the RI-DFA executing
+$1.3$--$2\times$ more transitions than the minimal-DFA CSDPA -
+consistently with the near-parity timings it produces there.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrrrr@{}}
+		\toprule
+		pattern & seeds & after 1 & after 16 & chunk end & distinct \\
+		\midrule
+		\texttt{poweren}      & 56   & 11  & 8   & 8   & 4 \\
+		\texttt{protomata}    & 31   & 4   & 4   & 4   & 2 \\
+		\texttt{snort\_id3}   & 14   & 4   & 4   & 4   & 2 \\
+		\texttt{snort\_lha}   & 22   & 4   & 4   & 4   & 2 \\
+		\texttt{brill}        & 1539 & 577 & 386 & 386 & 2 \\
+		\texttt{snort\_modem} & 71   & 31  & 1   & 0   & 0 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Path decay on search-wrapped patterns: speculative paths alive
+	after 1 and 16 characters and at the end of a chunk, and the distinct
+	states the survivors occupy. Anchored (unwrapped) variants die out
+	entirely within a few characters.}
+	\label{tab:decay}
+\end{table}
+
+
+\subsubsection{End-to-end recognition, scalar only}
+\label{sec:res-endtoend}
+
+\Cref{tab:suite-scalar} shows the headline comparison: scalar
+RI-DFA versus scalar minimal-DFA CSDPA, as the geometric-mean speedup over
+the five input lengths at selected points of the 2--66 thread sweep. At 2 threads - one
+anchored and one speculative chunk, where speculation dominates the runtime
+- the RI-DFA wins on all eight patterns, between $2.6\times$ and
+$17.9\times$ ($3$--$11\times$ typical); the low end belongs to the
+patterns with the smallest minimal DFAs, the high end to those with the
+widest dynamic gap between surviving RI-DFA paths and DFA runs. The
+advantage then decays monotonically with the thread count and approaches
+parity ($0.9$--$1.3$) at 50--66 threads. In absolute terms the mechanism
+is plain: on the 1\,MB inputs the RI-DFA takes 1.7--3.1\,ms at 2 threads
+against 7--50\,ms for the DFA baseline, but it reaches its floor of
+${\sim}1.0$--$1.3$\,ms (0.8--1\,GB/s) already at 10 threads and gains
+nothing beyond: per-chunk work has shrunk to tens of microseconds, so
+thread management and the fixed pipeline overheads - not speculation -
+dominate, while the DFA baseline keeps descending toward its own floor
+and the ratio necessarily drifts to 1. The serial join phase remains
+microseconds throughout ($c \leq 66$, $|\IBmin| \leq 56$), under $1\%$
+of even the fastest run, confirming the cost argument of \cref{sec:join}.
+Adding threads past ${\sim}10$ buys nothing on 1\,MB inputs; the sweep's
+value is showing where the floor sits, not scaling past it.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrrrr@{}}
+		\toprule
+		& \multicolumn{5}{c}{threads} \\
+		\cmidrule(l){2-6}
+		benchmark & 2 & 10 & 26 & 50 & 66 \\
+		\midrule
+		\texttt{protomata} (ANMLZoo)       & 7.34 & 2.26 & 1.32 & 1.08 & 1.07 \\
+		\texttt{snort} (ANMLZoo)           & 5.03 & 1.96 & 1.20 & 1.09 & 1.09 \\
+		\texttt{snort\_id3} (ANMLZoo)      & 3.03 & 1.68 & 1.17 & 1.00 & 0.94 \\
+		\texttt{poweren} (ANMLZoo)         & 10.62 & 3.95 & 1.80 & 1.43 & 1.29 \\
+		\texttt{protomata} (AutomataZoo)   & 10.96 & 3.34 & 1.51 & 1.31 & 1.07 \\
+		\texttt{snort\_jquery} (AutomataZoo)    & 17.94 & 5.16 & 1.92 & 1.71 & 1.26 \\
+		\texttt{snort\_filemagic} (AutomataZoo) & 3.91 & 1.86 & 1.30 & 1.07 & 1.10 \\
+		\texttt{snort\_lha} (AutomataZoo)  & 2.63 & 1.25 & 1.13 & 1.00 & 0.96 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Scalar RI-DFA speedup over the scalar minimal-DFA CSDPA
+	($\times$, geometric mean over the five input lengths) at selected
+	thread counts.}
+	\label{tab:suite-scalar}
+\end{table}
+
+
+\subsubsection{Validation against the reference implementation}
+\label{sec:res-java}
+
+On the \emph{bigdata} benchmark the C++ engine and the authors' Java
+artifact agree on every verdict at every (length, thread) point, which is
+the comparison's primary purpose. Speed-wise (\cref{tab:java}) the C++
+engine is faster in nearly every configuration - typically $3$--$9\times$,
+and never slower at 2 threads - with the JIT-compiled Java engine drawing
+level only on the longest texts at mid thread counts (a single $0.6$ cell
+at 13\,M characters and 18 threads). Both engines show the same
+qualitative shape across the sweep, so the cross-engine conclusions of
+this section do not hinge on implementation language.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrrr@{}}
+		\toprule
+		& \multicolumn{4}{c}{threads} \\
+		\cmidrule(l){2-5}
+		text length & 2 & 18 & 34 & 66 \\
+		\midrule
+		410\,K & 1.6 & 7.0 & 8.6 & 6.9 \\
+		819\,K & 1.9 & 4.6 & 5.5 & 6.3 \\
+		2\,M   & 1.3 & 3.5 & 4.8 & 7.6 \\
+		3\,M   & 1.3 & 3.3 & 3.1 & 5.2 \\
+		7\,M   & 1.3 & 1.3 & 2.6 & 4.4 \\
+		13\,M  & 1.2 & 0.6 & 2.7 & 4.1 \\
+		\bottomrule
+	\end{tabular}
+	\caption{\emph{bigdata}: Java (reference artifact) time over C++ (this
+	work) time; above 1 = C++ faster.}
+	\label{tab:java}
+\end{table}
+
+
+\subsection{The vector reach kernel: scalar versus vector RI-DFA}
+\label{sec:res-simd}
+
+The gather kernel's isolated A/B (\cref{tab:reach-ab}) delivers the
+second, and starker, negative result: with convergence merging in place
+the vector kernel loses to the scalar loop on every timed pattern - the
+kernel-only ratio is $0.24$--$0.59$, i.e.\ the gather path is
+$1.7$--$4\times$ slower. The mechanism follows directly from
+\cref{sec:res-speculation}: within the first phase the live set collapses
+to a handful of survivors, which merging reduces further to one-to-four
+unique chains. The scalar loop advances those chains at one cached load
+each per character; the vector kernel is left with a single, mostly
+sink-padded tile - and with one tile there are no independent gather
+chains left to pipeline (\cref{sec:simdkernel}), so every character costs
+a full gather latency. Merging, in other words, removes exactly the lane
+population the kernel was built to feed on. End-to-end the deficit
+shrinks with the thread count and disappears into the overhead floor by
+32--48 chunks; at the suite level the vector engine costs
+$0.4$--$0.6\times$ at 2 threads and fades to parity from 10 threads on.
+The synthetic peak of \cref{sec:simdkernel} (${\sim}11\times$ over
+scalar at $G=8$, all lanes alive) is thus unreachable on signatures whose
+paths converge; the only natural SIMD candidates left are the
+wide-interface patterns (\texttt{brill}-class) that keep hundreds of
+distinct survivors even after merging (\cref{tab:decay}) - and whose DFA
+baselines are unbuildable.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrrr@{}}
+		\toprule
+		& \multicolumn{2}{c}{reach only} & \multicolumn{2}{c}{end-to-end} \\
+		\cmidrule(lr){2-3} \cmidrule(l){4-5}
+		benchmark & 2 & 48 & 2 & 48 \\
+		\midrule
+		\texttt{poweren}          & 0.59 & 0.55 & 0.58 & 1.05 \\
+		\texttt{protomata}        & 0.32 & 0.24 & 0.29 & 0.98 \\
+		\texttt{snort\_jquery}    & 0.36 & 0.27 & 0.32 & 0.68 \\
+		\texttt{snort\_filemagic} & 0.39 & 0.29 & 0.36 & 0.95 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Vector-over-scalar speedup ($\times$) of the reach kernel
+	(serialized) and of the full pipeline, at 2 and 48 chunks.}
+	\label{tab:reach-ab}
+\end{table}
+
+
+\subsection{Comparison with an industrial matcher}
+\label{sec:res-hyperscan}
+
+The Vectorscan baseline ends the story on a sobering note
+(\cref{tab:hs}). Scanning the same 1\,MB inputs on a single thread,
+Vectorscan completes a full sweep in 50--137\,$\mu$s (7--20\,GB/s), while
+the best RI-DFA configuration - 16 threads - needs
+${\sim}1.5$\,ms: a $12$--$31\times$ deficit that no point of the 1--48
+thread sweep closes. The gap is architectural, not an implementation
+shortfall: Hyperscan-class matchers do not step an automaton per input
+byte at all - they decompose the pattern around literal fragments,
+prefilter with vectorized multi-string search, and touch automata only to
+confirm candidate windows, so their per-byte cost on non-matching text is
+a fraction of even a single table lookup. The CSDPA family, RI-DFA
+included, parallelizes the automaton-stepping paradigm; it narrows the gap
+within that paradigm (previous subsections) but does not change
+paradigms. A fair reading of \cref{tab:hs} is therefore about scope: for
+single-pattern substring search on commodity CPUs, speculative
+parallelization alone does not approach a state-of-the-art serial matcher.
+
+\begin{table}[htbp]
+	\centering
+	\small
+	\begin{tabular}{@{}lrrr@{}}
+		\toprule
+		benchmark & Vectorscan, 1 thr & best RI-DFA & RI-DFA slower by \\
+		\midrule
+		\texttt{poweren}          & 50\,$\mu$s  & 1.47\,ms (16 thr) & $30\times$ \\
+		\texttt{protomata}        & 52\,$\mu$s  & 1.60\,ms (16 thr) & $31\times$ \\
+		\texttt{snort\_jquery}    & 57\,$\mu$s  & 1.50\,ms (16 thr) & $27\times$ \\
+		\texttt{snort\_filemagic} & 137\,$\mu$s & 1.67\,ms (16 thr) & $12\times$ \\
+		\bottomrule
+	\end{tabular}
+	\caption{Full sweep of the same 1\,MB input: single-threaded Vectorscan
+	versus the best RI-DFA configuration of the 1--48 thread sweep.}
+	\label{tab:hs}
+\end{table}
+
+
+\subsection{Discussion: where the RI-DFA wins}
+\label{sec:res-discussion}
+
+Three regimes emerge. \emph{(i) Within the CSDPA family, at low-to-mid
+parallelism:} the RI-DFA beats the minimal-DFA CSDPA on every real-world
+pattern tested, by $2.6$--$17.9\times$ at 2 threads - but for a subtler
+reason than the paper's static interface argument, which the wrapped
+patterns actually reverse ($|A_{min}| < |\IBmin|$ throughout
+\cref{tab:construction}). The win is dynamic: the RI-DFA is incomplete,
+so nearly all speculative paths die within characters and the few
+survivors are merged as they converge, while the complete DFA drags all
+$|A_{min}|$ runs to every chunk boundary. \emph{(ii)
+State-explosion patterns:} bounded gaps and negated classes blow the DFA
+up or make it unbuildable while $|\IBmin|$ stays linear - here the RI-DFA
+is not merely faster but the only feasible speculative recognizer, and
+the one setting whose interfaces keep hundreds of distinct paths alive
+after merging, leaving the vector kernel a candidate.
+\emph{(iii) Against industrial literal-prefiltering matchers:} the
+approach is not competitive for single-pattern search, by one to two
+orders of magnitude. The RI-DFA's practical niche is therefore workloads
+that genuinely require automaton semantics at scale - large or
+non-decomposable patterns where Hyperscan-style literal factoring does not
+apply and classic determinization explodes.
+
+\section{Conclusions and Future Work} \label{sec:conclusions}
+
+This project set out to determine whether the RI-DFA's reach phase can be
+executed on vector hardware, and it built everything that question requires:
+a validated scalar C++ engine as the vehicle, a cache-conscious
+transition-table design whose probes show a flat ${\sim}1.5$\,ns per
+transition where the naive layout degrades $20\times$, the branchless
+AVX-512 reach kernel itself with an $11\times$ synthetic speedup,
+convergence merging in both reach kernels, and a systematic evaluation
+against the classic CSDPA, the authors' reference implementation, and an
+industrial matcher. Judged by the
+measurements, the honest summary of \cref{sec:results} is mixed: the
+RI-DFA's advantage over the minimal-DFA CSDPA is substantial
+($2.6$--$17.9\times$ at 2 threads) but confined to low thread counts,
+evaporating at a ${\sim}1$\,ms overhead floor; it rests on a different
+mechanism than the theory advertises - on search-wrapped real-world
+patterns the reduced interface is actually larger than the minimal DFA,
+and the win comes entirely from speculative paths dying and converging in
+the incomplete automaton - and the whole parallel apparatus remains
+$12$--$31\times$ behind a single-threaded Vectorscan.
+
+The most instructive negative result concerns vectorization. The SIMD
+reach kernel is, by every micro-architectural measure, well built - the
+gather saturates at $11\times$ over scalar when its lanes are full - yet
+on every real-world benchmark it loses to the scalar loop, by
+$1.7$--$4\times$ kernel-for-kernel, and the reason is structural, not
+fixable by better kernel engineering. The engine's single most effective
+optimization - merging converged paths, which roughly doubled the scalar
+advantage over the DFA baseline - removes exactly the lane population the
+gather was built to feed on: within one phase the live set collapses to
+one-to-four unique chains, which the scalar loop rides at one cached load
+per character while the vector path pays a full-latency gather on a
+single, mostly empty tile. The RI-DFA's dynamic advantage and the vector
+kernel's premise are the same phenomenon with opposite signs, and the
+redundancy of speculation turned out to be better eliminated than
+parallelized. The conclusion we draw is that vectorizing the reach phase
+is not the right optimization axis for typical signatures: SIMD would pay
+off only where many distinct paths stay alive - wide-interface,
+state-explosion patterns of the \texttt{brill} class, which keep hundreds
+of survivors even after merging - and on this evidence that is a niche,
+not the common case.
+
+This reading suggests where future effort should go. First, an
+\emph{adaptive kernel}: the live set is wide only in the first few dozen
+characters of a chunk, before death and merging thin it out, so a hybrid
+that opens with the gather kernel and hands the survivors to the scalar
+loop at the first merge point would keep the vector unit where it is
+useful and abandon it where it is not. Second,
+\emph{aim at the regime the RI-DFA is actually for}: on bounded-gap
+and negated-class patterns the DFA baseline is unbuildable while
+$|\IBmin|$ stays in the thousands - the one setting where both the
+interface argument and the SIMD premise genuinely hold - and a benchmark
+campaign there, rather than on Hyperscan-friendly literal signatures,
+would measure the method on its home ground. Beyond these, the known
+limitations stand: the engine recognizes a single pattern (no multi-regex
+matching, where Hyperscan-class decomposition is unavailable and the
+comparison would be fairer), the \texttt{uint16} table ceiling caps
+$|P|$ at $65{,}535$ states, the regex dialect lacks bounded quantifiers
+and byte escapes, and all conclusions rest on one 48-core machine. None of
+these change the central lesson: in speculative parallel recognition the
+interesting resource is not lanes but live, distinct paths - and
+optimizations should follow the survivors, not the seeds.
+
+% Regex-engine related work collected for reference; not yet cited in the
+% body, so listed via \nocite so they appear in the bibliography.
+\nocite{cicero,alveare,zhao2014,qiu2021,hyperflex}
+\printbibliography
+
+\end{document}

@@ -1,0 +1,694 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{nty/global//global/global/global}
+    \entry{ridfa}{inproceedings}{}{}
+      \name{author}{4}{}{%
+        {{hash=8bfb02bdc6662006b02b68f4af780911}{%
+           family={Borsotti},
+           familyi={B\bibinitperiod},
+           given={Angelo},
+           giveni={A\bibinitperiod}}}%
+        {{hash=f8459eccd2bec6a88b841c962cb6bad2}{%
+           family={Breveglieri},
+           familyi={B\bibinitperiod},
+           given={Luca},
+           giveni={L\bibinitperiod}}}%
+        {{hash=7614fee43b0ca2869df465664e9d163f}{%
+           family={Crespi\bibnamedelima Reghizzi},
+           familyi={C\bibinitperiod\bibinitdelim R\bibinitperiod},
+           given={Stefano},
+           giveni={S\bibinitperiod}}}%
+        {{hash=57b76c4b79ada493f3b2685e2187d7ff}{%
+           family={Morzenti},
+           familyi={M\bibinitperiod},
+           given={Angelo},
+           giveni={A\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Springer}%
+      }
+      \strng{namehash}{55979e720f79bfccfad6c9eb3293df1e}
+      \strng{fullhash}{03cd5df51c12024e052207e0c11148d1}
+      \strng{fullhashraw}{03cd5df51c12024e052207e0c11148d1}
+      \strng{bibnamehash}{55979e720f79bfccfad6c9eb3293df1e}
+      \strng{authorbibnamehash}{55979e720f79bfccfad6c9eb3293df1e}
+      \strng{authornamehash}{55979e720f79bfccfad6c9eb3293df1e}
+      \strng{authorfullhash}{03cd5df51c12024e052207e0c11148d1}
+      \strng{authorfullhashraw}{03cd5df51c12024e052207e0c11148d1}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Implementation and Application of Automata (CIAA 2025)}
+      \field{series}{Lecture Notes in Computer Science}
+      \field{title}{{Multi-entry DFA with Reduced Initial States to Speedup Parallel Recognition}}
+      \field{volume}{15981}
+      \field{year}{2026}
+      \field{pages}{55\bibrangedash 72}
+      \range{pages}{18}
+      \verb{doi}
+      \verb 10.1007/978-3-032-02602-6_5
+      \endverb
+    \endentry
+    \entry{alveare}{inproceedings}{}{}
+      \name{author}{3}{}{%
+        {{hash=6ca8c82915b24130a1952209c51e3254}{%
+           family={Carloni},
+           familyi={C\bibinitperiod},
+           given={Filippo},
+           giveni={F\bibinitperiod}}}%
+        {{hash=1bbb967e4f98966a574d6ad41e493ede}{%
+           family={Conficconi},
+           familyi={C\bibinitperiod},
+           given={Davide},
+           giveni={D\bibinitperiod}}}%
+        {{hash=ccd908c1b8d59c1911346161199e7cb5}{%
+           family={Santambrogio},
+           familyi={S\bibinitperiod},
+           given={Marco\bibnamedelima D.},
+           giveni={M\bibinitperiod\bibinitdelim D\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {ACM/IEEE}%
+      }
+      \strng{namehash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{fullhash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{fullhashraw}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{bibnamehash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{authorbibnamehash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{authornamehash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{authorfullhash}{b0ba73e4d39e5f0e60adde68d872152f}
+      \strng{authorfullhashraw}{b0ba73e4d39e5f0e60adde68d872152f}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of DAC}
+      \field{title}{{ALVEARE: a Domain-Specific Framework for Regular Expressions}}
+      \field{year}{2024}
+      \true{nocite}
+      \field{pages}{1\bibrangedash 6}
+      \range{pages}{6}
+      \verb{doi}
+      \verb 10.1145/3649329.3657378
+      \endverb
+    \endentry
+    \entry{automatark}{misc}{}{}
+      \name{author}{1}{}{%
+        {{hash=bcf15a2a1b5e9adeabf29bf33f252acd}{%
+           family={D'Antoni},
+           familyi={D\bibinitperiod},
+           given={Loris},
+           giveni={L\bibinitperiod}}}%
+      }
+      \strng{namehash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{fullhash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{fullhashraw}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{bibnamehash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{authorbibnamehash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{authornamehash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{authorfullhash}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \strng{authorfullhashraw}{bcf15a2a1b5e9adeabf29bf33f252acd}
+      \field{sortinit}{D}
+      \field{sortinithash}{6f385f66841fb5e82009dc833c761848}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{{Automatark: A Benchmark Collection of Automata and Regular Expressions}}
+      \field{year}{2018}
+      \verb{urlraw}
+      \verb https://github.com/lorisdanto/automatark
+      \endverb
+      \verb{url}
+      \verb https://github.com/lorisdanto/automatark
+      \endverb
+    \endentry
+    \entry{highway}{misc}{}{}
+      \name{author}{1}{}{%
+        {{hash=8b36e9207c24c76e6719268e49201d94}{%
+           family={{Google}},
+           familyi={G\bibinitperiod}}}%
+      }
+      \strng{namehash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{fullhash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{fullhashraw}{8b36e9207c24c76e6719268e49201d94}
+      \strng{bibnamehash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{authorbibnamehash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{authornamehash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{authorfullhash}{8b36e9207c24c76e6719268e49201d94}
+      \strng{authorfullhashraw}{8b36e9207c24c76e6719268e49201d94}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{{Highway: Efficient and Portable SIMD}}
+      \field{year}{2024}
+      \verb{urlraw}
+      \verb https://github.com/google/highway
+      \endverb
+      \verb{url}
+      \verb https://github.com/google/highway
+      \endverb
+    \endentry
+    \entry{holub}{inproceedings}{}{}
+      \name{author}{2}{}{%
+        {{hash=f49af1c9c59e17d75025253fd02ed10b}{%
+           family={Holub},
+           familyi={H\bibinitperiod},
+           given={Jan},
+           giveni={J\bibinitperiod}}}%
+        {{hash=dec53fe1c31099e50b910b4197a7682c}{%
+           family={Štekr},
+           familyi={Š\bibinitperiod},
+           given={Stanislav},
+           giveni={S\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Springer}%
+      }
+      \strng{namehash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{fullhash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{fullhashraw}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{bibnamehash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{authorbibnamehash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{authornamehash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{authorfullhash}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \strng{authorfullhashraw}{a9a427d2a520b2b1dabd76a6233ceaa6}
+      \field{sortinit}{H}
+      \field{sortinithash}{23a3aa7c24e56cfa16945d55545109b5}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Implementation and Application of Automata (CIAA 2009)}
+      \field{series}{Lecture Notes in Computer Science}
+      \field{title}{{On Parallel Implementations of Deterministic Finite Automata}}
+      \field{volume}{5642}
+      \field{year}{2009}
+      \field{pages}{54\bibrangedash 64}
+      \range{pages}{11}
+    \endentry
+    \entry{hyperflex}{misc}{}{}
+      \name{author}{7}{}{%
+        {{hash=621013bf54d3546375ad71f17f020b5b}{%
+           family={Liu},
+           familyi={L\bibinitperiod},
+           given={Yang},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=c76d670b7057db762ed34e95c41f30ec}{%
+           family={Zhu},
+           familyi={Z\bibinitperiod},
+           given={Wenjun},
+           giveni={W\bibinitperiod}}}%
+        {{hash=21f66cd17db33cf545c57184893400df}{%
+           family={Chang},
+           familyi={C\bibinitperiod},
+           given={Harry},
+           giveni={H\bibinitperiod}}}%
+        {{hash=68f1aaaba42b1d8ddc0fafb6938bb7a5}{%
+           family={Hong},
+           familyi={H\bibinitperiod},
+           given={Yang},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=cd81ba17408975530bac4b8003da2e35}{%
+           family={Langdale},
+           familyi={L\bibinitperiod},
+           given={Geoff},
+           giveni={G\bibinitperiod}}}%
+        {{hash=88ec06e874c2680d7f80a2691458dfef}{%
+           family={Qiu},
+           familyi={Q\bibinitperiod},
+           given={Kun},
+           giveni={K\bibinitperiod}}}%
+        {{hash=acbe8c54f50e28c7d4d1861c1e644a37}{%
+           family={Zhao},
+           familyi={Z\bibinitperiod},
+           given={Jin},
+           giveni={J\bibinitperiod}}}%
+      }
+      \strng{namehash}{df83681b9acfd53a0c867d0eb509f8f3}
+      \strng{fullhash}{6bfeecbfeb34c985a3f9c7f635e313fe}
+      \strng{fullhashraw}{6bfeecbfeb34c985a3f9c7f635e313fe}
+      \strng{bibnamehash}{df83681b9acfd53a0c867d0eb509f8f3}
+      \strng{authorbibnamehash}{df83681b9acfd53a0c867d0eb509f8f3}
+      \strng{authornamehash}{df83681b9acfd53a0c867d0eb509f8f3}
+      \strng{authorfullhash}{6bfeecbfeb34c985a3f9c7f635e313fe}
+      \strng{authorfullhashraw}{6bfeecbfeb34c985a3f9c7f635e313fe}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{note}{arXiv:2512.07123}
+      \field{title}{{Hyperflex: A SIMD-based DFA Model for Deep Packet Inspection}}
+      \field{year}{2025}
+      \true{nocite}
+      \verb{urlraw}
+      \verb https://arxiv.org/abs/2512.07123
+      \endverb
+      \verb{url}
+      \verb https://arxiv.org/abs/2512.07123
+      \endverb
+    \endentry
+    \entry{mytkowicz}{inproceedings}{}{}
+      \name{author}{3}{}{%
+        {{hash=7b31ac848e9371d704adebe65b6c60d8}{%
+           family={Mytkowicz},
+           familyi={M\bibinitperiod},
+           given={Todd},
+           giveni={T\bibinitperiod}}}%
+        {{hash=f19ca4f8b83971f0d72e9cb5f7d1a118}{%
+           family={Musuvathi},
+           familyi={M\bibinitperiod},
+           given={Madanlal},
+           giveni={M\bibinitperiod}}}%
+        {{hash=13685f64aa283dcf4a5b490fd8d8ccc7}{%
+           family={Schulte},
+           familyi={S\bibinitperiod},
+           given={Wolfram},
+           giveni={W\bibinitperiod}}}%
+      }
+      \strng{namehash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{fullhash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{fullhashraw}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{bibnamehash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{authorbibnamehash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{authornamehash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{authorfullhash}{76ca460f22a06671653aa26f47bd2aa8}
+      \strng{authorfullhashraw}{76ca460f22a06671653aa26f47bd2aa8}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of ASPLOS}
+      \field{title}{{Data-Parallel Finite-State Machines}}
+      \field{year}{2014}
+      \field{pages}{529\bibrangedash 542}
+      \range{pages}{14}
+    \endentry
+    \entry{qiu2021}{inproceedings}{}{}
+      \name{author}{4}{}{%
+        {{hash=b3af77159bd421a7d0dfe4d4291b6553}{%
+           family={Qiu},
+           familyi={Q\bibinitperiod},
+           given={Junqiao},
+           giveni={J\bibinitperiod}}}%
+        {{hash=4ceed0746f1fc63dc5166e5c23c969af}{%
+           family={Sun},
+           familyi={S\bibinitperiod},
+           given={Xiaofan},
+           giveni={X\bibinitperiod}}}%
+        {{hash=f85cc00930f768a1fd2c5a282dc3c937}{%
+           family={Nodehi\bibnamedelima Sabet},
+           familyi={N\bibinitperiod\bibinitdelim S\bibinitperiod},
+           given={Amir\bibnamedelima Hossein},
+           giveni={A\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+        {{hash=310c46a0deaae5991cdf64de42d640a5}{%
+           family={Zhao},
+           familyi={Z\bibinitperiod},
+           given={Zhijia},
+           giveni={Z\bibinitperiod}}}%
+      }
+      \strng{namehash}{d3f54126f6ad3120762b4a1423e63012}
+      \strng{fullhash}{a20b25ee2038f82fb767f153a8ead9c4}
+      \strng{fullhashraw}{a20b25ee2038f82fb767f153a8ead9c4}
+      \strng{bibnamehash}{d3f54126f6ad3120762b4a1423e63012}
+      \strng{authorbibnamehash}{d3f54126f6ad3120762b4a1423e63012}
+      \strng{authornamehash}{d3f54126f6ad3120762b4a1423e63012}
+      \strng{authorfullhash}{a20b25ee2038f82fb767f153a8ead9c4}
+      \strng{authorfullhashraw}{a20b25ee2038f82fb767f153a8ead9c4}
+      \field{sortinit}{Q}
+      \field{sortinithash}{ce69a400a872ddd02ee7fdb3b38c6abd}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of ASPLOS}
+      \field{title}{{Scalable FSM Parallelization via Path Fusion and Higher-Order Speculation}}
+      \field{year}{2021}
+      \true{nocite}
+      \field{pages}{887\bibrangedash 901}
+      \range{pages}{15}
+      \verb{doi}
+      \verb 10.1145/3445814.3446705
+      \endverb
+    \endentry
+    \entry{cicero}{inproceedings}{}{}
+      \name{author}{5}{}{%
+        {{hash=fd0e70aa9b3f7e12543642104da524fb}{%
+           family={Somaini},
+           familyi={S\bibinitperiod},
+           given={Andrea},
+           giveni={A\bibinitperiod}}}%
+        {{hash=6ca8c82915b24130a1952209c51e3254}{%
+           family={Carloni},
+           familyi={C\bibinitperiod},
+           given={Filippo},
+           giveni={F\bibinitperiod}}}%
+        {{hash=757f8e7a5ca2146abc7569d57d537af6}{%
+           family={Agosta},
+           familyi={A\bibinitperiod},
+           given={Giovanni},
+           giveni={G\bibinitperiod}}}%
+        {{hash=ccd908c1b8d59c1911346161199e7cb5}{%
+           family={Santambrogio},
+           familyi={S\bibinitperiod},
+           given={Marco\bibnamedelima D.},
+           giveni={M\bibinitperiod\bibinitdelim D\bibinitperiod}}}%
+        {{hash=1bbb967e4f98966a574d6ad41e493ede}{%
+           family={Conficconi},
+           familyi={C\bibinitperiod},
+           given={Davide},
+           giveni={D\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {ACM/IEEE}%
+      }
+      \strng{namehash}{28e6299cb49781e163bec7429089daf5}
+      \strng{fullhash}{6830e8f522b5553f3cfbe512eee12b22}
+      \strng{fullhashraw}{6830e8f522b5553f3cfbe512eee12b22}
+      \strng{bibnamehash}{28e6299cb49781e163bec7429089daf5}
+      \strng{authorbibnamehash}{28e6299cb49781e163bec7429089daf5}
+      \strng{authornamehash}{28e6299cb49781e163bec7429089daf5}
+      \strng{authorfullhash}{6830e8f522b5553f3cfbe512eee12b22}
+      \strng{authorfullhashraw}{6830e8f522b5553f3cfbe512eee12b22}
+      \field{sortinit}{S}
+      \field{sortinithash}{b164b07b29984b41daf1e85279fbc5ab}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of CGO}
+      \field{title}{{Combining MLIR Dialects with Domain-Specific Architecture for Efficient Regular Expression Matching}}
+      \field{year}{2025}
+      \true{nocite}
+      \field{pages}{255\bibrangedash 270}
+      \range{pages}{16}
+      \verb{doi}
+      \verb 10.1145/3696443.3708916
+      \endverb
+    \endentry
+    \entry{thompson}{article}{}{}
+      \name{author}{1}{}{%
+        {{hash=0738a39ce7d754134211fbb089ce3a15}{%
+           family={Thompson},
+           familyi={T\bibinitperiod},
+           given={Ken},
+           giveni={K\bibinitperiod}}}%
+      }
+      \strng{namehash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{fullhash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{fullhashraw}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{bibnamehash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{authorbibnamehash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{authornamehash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{authorfullhash}{0738a39ce7d754134211fbb089ce3a15}
+      \strng{authorfullhashraw}{0738a39ce7d754134211fbb089ce3a15}
+      \field{sortinit}{T}
+      \field{sortinithash}{9af77f0292593c26bde9a56e688eaee9}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Communications of the ACM}
+      \field{number}{6}
+      \field{title}{{Programming Techniques: Regular Expression Search Algorithm}}
+      \field{volume}{11}
+      \field{year}{1968}
+      \field{pages}{419\bibrangedash 422}
+      \range{pages}{4}
+    \endentry
+    \entry{vectorscan}{misc}{}{}
+      \name{author}{1}{}{%
+        {{hash=28c448c94461309672ae552604e33011}{%
+           family={{VectorCamp}},
+           familyi={V\bibinitperiod}}}%
+      }
+      \strng{namehash}{28c448c94461309672ae552604e33011}
+      \strng{fullhash}{28c448c94461309672ae552604e33011}
+      \strng{fullhashraw}{28c448c94461309672ae552604e33011}
+      \strng{bibnamehash}{28c448c94461309672ae552604e33011}
+      \strng{authorbibnamehash}{28c448c94461309672ae552604e33011}
+      \strng{authornamehash}{28c448c94461309672ae552604e33011}
+      \strng{authorfullhash}{28c448c94461309672ae552604e33011}
+      \strng{authorfullhashraw}{28c448c94461309672ae552604e33011}
+      \field{sortinit}{V}
+      \field{sortinithash}{afb52128e5b4dc4b843768c0113d673b}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{{Vectorscan: A Portable Fork of Hyperscan}}
+      \field{year}{2024}
+      \verb{urlraw}
+      \verb https://github.com/VectorCamp/vectorscan
+      \endverb
+      \verb{url}
+      \verb https://github.com/VectorCamp/vectorscan
+      \endverb
+    \endentry
+    \entry{anmlzoo}{inproceedings}{}{}
+      \name{author}{9}{}{%
+        {{hash=b0909068ab8c2bd5356396812e3d4efe}{%
+           family={Wadden},
+           familyi={W\bibinitperiod},
+           given={Jack},
+           giveni={J\bibinitperiod}}}%
+        {{hash=a2e94660b45548e0b0be2b1f31113218}{%
+           family={Dang},
+           familyi={D\bibinitperiod},
+           given={Vinh},
+           giveni={V\bibinitperiod}}}%
+        {{hash=27aa9dffe2ef7eade10ece7ea39d6888}{%
+           family={Brunelle},
+           familyi={B\bibinitperiod},
+           given={Nathan},
+           giveni={N\bibinitperiod}}}%
+        {{hash=9abf969ef6ce5ffdcea5ff1fb2e10b58}{%
+           family={Tracy\bibnamedelima II},
+           familyi={T\bibinitperiod\bibinitdelim I\bibinitperiod},
+           given={Tommy},
+           giveni={T\bibinitperiod}}}%
+        {{hash=779ad2dea9ccce492bab0aee729ca8e4}{%
+           family={Guo},
+           familyi={G\bibinitperiod},
+           given={Deyuan},
+           giveni={D\bibinitperiod}}}%
+        {{hash=6a8c6ace77d08f7bcd8e6390c96f4c61}{%
+           family={Sadredini},
+           familyi={S\bibinitperiod},
+           given={Elaheh},
+           giveni={E\bibinitperiod}}}%
+        {{hash=dac749c6d384d1db4277e3f6575ecc4e}{%
+           family={Rahimi},
+           familyi={R\bibinitperiod},
+           given={Ke},
+           giveni={K\bibinitperiod}}}%
+        {{hash=069dc336b3fb2f586b29076e5ab0d101}{%
+           family={Wang},
+           familyi={W\bibinitperiod},
+           given={Kevin},
+           giveni={K\bibinitperiod}}}%
+        {{hash=892a3e33d25b9ce399f8972f67cf93a6}{%
+           family={Skadron},
+           familyi={S\bibinitperiod},
+           given={Kevin},
+           giveni={K\bibinitperiod}}}%
+      }
+      \strng{namehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{fullhash}{a102cdcca42a63e9964d1a63c8cd9c01}
+      \strng{fullhashraw}{a102cdcca42a63e9964d1a63c8cd9c01}
+      \strng{bibnamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authorbibnamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authornamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authorfullhash}{a102cdcca42a63e9964d1a63c8cd9c01}
+      \strng{authorfullhashraw}{a102cdcca42a63e9964d1a63c8cd9c01}
+      \field{extraname}{1}
+      \field{sortinit}{W}
+      \field{sortinithash}{4315d78024d0cea9b57a0c6f0e35ed0d}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of IISWC}
+      \field{title}{{ANMLZoo: A Benchmark Suite for Exploring Bottlenecks in Automata Processing Engines and Architectures}}
+      \field{year}{2016}
+      \field{pages}{1\bibrangedash 12}
+      \range{pages}{12}
+    \endentry
+    \entry{automatazoo}{inproceedings}{}{}
+      \name{author}{10}{}{%
+        {{hash=b0909068ab8c2bd5356396812e3d4efe}{%
+           family={Wadden},
+           familyi={W\bibinitperiod},
+           given={Jack},
+           giveni={J\bibinitperiod}}}%
+        {{hash=9abf969ef6ce5ffdcea5ff1fb2e10b58}{%
+           family={Tracy\bibnamedelima II},
+           familyi={T\bibinitperiod\bibinitdelim I\bibinitperiod},
+           given={Tommy},
+           giveni={T\bibinitperiod}}}%
+        {{hash=6a8c6ace77d08f7bcd8e6390c96f4c61}{%
+           family={Sadredini},
+           familyi={S\bibinitperiod},
+           given={Elaheh},
+           giveni={E\bibinitperiod}}}%
+        {{hash=301aec9103b6bc216b283c4667e877d2}{%
+           family={Wu},
+           familyi={W\bibinitperiod},
+           given={Lingxi},
+           giveni={L\bibinitperiod}}}%
+        {{hash=65307fec667dc354f0c1447e411b5e5f}{%
+           family={Bo},
+           familyi={B\bibinitperiod},
+           given={Chunkun},
+           giveni={C\bibinitperiod}}}%
+        {{hash=d5a8e7b287344568796fc15149003427}{%
+           family={Du},
+           familyi={D\bibinitperiod},
+           given={Jesse},
+           giveni={J\bibinitperiod}}}%
+        {{hash=e8027f75903180e1822f0e26b73933eb}{%
+           family={Wei},
+           familyi={W\bibinitperiod},
+           given={Yizhou},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=7ffa0d55f2fba9d1f1cefa7296085e7b}{%
+           family={Wallace},
+           familyi={W\bibinitperiod},
+           given={Matthew},
+           giveni={M\bibinitperiod}}}%
+        {{hash=35cdeeb5dceba0c7189b238ac20508d7}{%
+           family={Stan},
+           familyi={S\bibinitperiod},
+           given={Mircea},
+           giveni={M\bibinitperiod}}}%
+        {{hash=892a3e33d25b9ce399f8972f67cf93a6}{%
+           family={Skadron},
+           familyi={S\bibinitperiod},
+           given={Kevin},
+           giveni={K\bibinitperiod}}}%
+      }
+      \strng{namehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{fullhash}{54908630ea68668a6f152cc571d7186b}
+      \strng{fullhashraw}{54908630ea68668a6f152cc571d7186b}
+      \strng{bibnamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authorbibnamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authornamehash}{5ef53aa93f48ff78bdc89fe815858096}
+      \strng{authorfullhash}{54908630ea68668a6f152cc571d7186b}
+      \strng{authorfullhashraw}{54908630ea68668a6f152cc571d7186b}
+      \field{extraname}{2}
+      \field{sortinit}{W}
+      \field{sortinithash}{4315d78024d0cea9b57a0c6f0e35ed0d}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of IISWC}
+      \field{title}{{AutomataZoo: A Modern Automata Processing Benchmark Suite}}
+      \field{year}{2018}
+      \field{pages}{13\bibrangedash 24}
+      \range{pages}{12}
+    \endentry
+    \entry{hyperscan}{inproceedings}{}{}
+      \name{author}{7}{}{%
+        {{hash=8fde8559617f603b3e2b3cf30cb48e9b}{%
+           family={Wang},
+           familyi={W\bibinitperiod},
+           given={Xiang},
+           giveni={X\bibinitperiod}}}%
+        {{hash=68f1aaaba42b1d8ddc0fafb6938bb7a5}{%
+           family={Hong},
+           familyi={H\bibinitperiod},
+           given={Yang},
+           giveni={Y\bibinitperiod}}}%
+        {{hash=21f66cd17db33cf545c57184893400df}{%
+           family={Chang},
+           familyi={C\bibinitperiod},
+           given={Harry},
+           giveni={H\bibinitperiod}}}%
+        {{hash=5effde06384aee7d77e8fdb2b97409d6}{%
+           family={Park},
+           familyi={P\bibinitperiod},
+           given={KyoungSoo},
+           giveni={K\bibinitperiod}}}%
+        {{hash=cd81ba17408975530bac4b8003da2e35}{%
+           family={Langdale},
+           familyi={L\bibinitperiod},
+           given={Geoff},
+           giveni={G\bibinitperiod}}}%
+        {{hash=695f3ae16b9a2a7e9b1c8c7446dc3043}{%
+           family={Hu},
+           familyi={H\bibinitperiod},
+           given={Jiayu},
+           giveni={J\bibinitperiod}}}%
+        {{hash=93416728ec04ad5ad956024abd6b9bcd}{%
+           family={Zhu},
+           familyi={Z\bibinitperiod},
+           given={Heqing},
+           giveni={H\bibinitperiod}}}%
+      }
+      \strng{namehash}{35ac326fad78d42d0760cfb75887ea69}
+      \strng{fullhash}{b480ddea5bcb99af36e588a50b914acf}
+      \strng{fullhashraw}{b480ddea5bcb99af36e588a50b914acf}
+      \strng{bibnamehash}{35ac326fad78d42d0760cfb75887ea69}
+      \strng{authorbibnamehash}{35ac326fad78d42d0760cfb75887ea69}
+      \strng{authornamehash}{35ac326fad78d42d0760cfb75887ea69}
+      \strng{authorfullhash}{b480ddea5bcb99af36e588a50b914acf}
+      \strng{authorfullhashraw}{b480ddea5bcb99af36e588a50b914acf}
+      \field{sortinit}{W}
+      \field{sortinithash}{4315d78024d0cea9b57a0c6f0e35ed0d}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of NSDI}
+      \field{title}{{Hyperscan: A Fast Multi-pattern Regex Matcher for Modern CPUs}}
+      \field{year}{2019}
+      \field{pages}{631\bibrangedash 648}
+      \range{pages}{18}
+    \endentry
+    \entry{zhao2014}{inproceedings}{}{}
+      \name{author}{3}{}{%
+        {{hash=310c46a0deaae5991cdf64de42d640a5}{%
+           family={Zhao},
+           familyi={Z\bibinitperiod},
+           given={Zhijia},
+           giveni={Z\bibinitperiod}}}%
+        {{hash=a3467545efc97f24be8a5d66e4c70ab4}{%
+           family={Wu},
+           familyi={W\bibinitperiod},
+           given={Bo},
+           giveni={B\bibinitperiod}}}%
+        {{hash=e5d894b6d4dcb718532e9d6a05234d08}{%
+           family={Shen},
+           familyi={S\bibinitperiod},
+           given={Xipeng},
+           giveni={X\bibinitperiod}}}%
+      }
+      \strng{namehash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{fullhash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{fullhashraw}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{bibnamehash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{authorbibnamehash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{authornamehash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{authorfullhash}{9cda1458f42abe5321ce80db7f577d9f}
+      \strng{authorfullhashraw}{9cda1458f42abe5321ce80db7f577d9f}
+      \field{sortinit}{Z}
+      \field{sortinithash}{96892c0b0a36bb8557c40c49813d48b3}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proc. of ASPLOS}
+      \field{title}{{Challenging the ``Embarrassingly Sequential'': Parallelizing Finite State Machine-Based Computations through Principled Speculation}}
+      \field{year}{2014}
+      \true{nocite}
+      \field{pages}{543\bibrangedash 558}
+      \range{pages}{16}
+      \verb{doi}
+      \verb 10.1145/2541940.2541989
+      \endverb
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+

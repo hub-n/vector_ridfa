@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RI-DFA cache + ILP probes</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:16px;background:#f5f5f5;color:#212121}
+  h2{margin:0 0 4px}
+  h3{margin:18px 0 8px;font-size:14px;color:#333}
+  .subtitle{color:#555;margin:0 0 4px;font-size:13px}
+  .machine{color:#777;margin:0 0 14px;font-size:11px;font-family:monospace}
+  code{background:#eee;padding:1px 4px;border-radius:3px;font-size:12px}
+
+  .tab-bar{display:flex;gap:0;margin-bottom:-1px;border-bottom:1px solid #ccc;flex-wrap:wrap}
+  .tab-btn{padding:8px 22px;cursor:pointer;border:1px solid transparent;
+           border-bottom:none;border-radius:4px 4px 0 0;background:#e8e8e8;
+           font-size:13px;font-weight:500;color:#555;transition:background .15s}
+  .tab-btn:hover{background:#f0f0f0}
+  .tab-btn.active{background:white;border-color:#ccc;color:#000;font-weight:600}
+  .tab-panel{display:none;border:1px solid #ccc;border-radius:0 4px 4px 4px;
+             background:white;padding:14px}
+  .tab-panel.active{display:block}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;
+          padding:8px 12px;background:#fafafa;border:1px solid #e0e0e0;
+          border-radius:4px;font-size:12px}
+  .leg-item{display:flex;align-items:center;gap:5px}
+  .leg-line{display:inline-block;width:28px;height:3px;border-radius:2px}
+  .leg-line.dashed{background:none !important;
+    border-bottom:2px dashed currentColor;height:0;margin-top:3px}
+
+  .chart-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart-wrap{background:white;border:1px solid #e0e0e0;border-radius:4px;
+              padding:8px;position:relative}
+  .chart-wide{max-width:680px}
+</style>
+</head>
+<body>
+
+<h2>RI-DFA transition-table cache-friendliness + ILP gather</h2>
+<p class="subtitle">
+  Synthetic sweep is the bare <code>[ab]*a[ab]{k}</code> blow-up; real-world
+  signatures are wrapped as <code>.*(R).*</code> &nbsp;·&nbsp;
+  lower ns/transition = more cache-friendly
+</p>
+<p class="machine">&#x1F4BB; Intel(R) Xeon(R) Gold 6418H  (Linux) &nbsp;|&nbsp; L1D = 32 KB, L2 = 4096 KB</p>
+
+<div class="tab-bar" id="tab-bar"></div>
+<div id="panels"></div>
+
+<script>
+const DATA = {
+ "l1": 32,
+ "l2": 4096,
+ "synth": {
+  "row": [
+   {
+    "x": 65.0,
+    "y": 2.0301,
+    "k": "4",
+    "P": "65"
+   },
+   {
+    "x": 173.0,
+    "y": 3.9768,
+    "k": "6",
+    "P": "173"
+   },
+   {
+    "x": 569.0,
+    "y": 5.1345,
+    "k": "8",
+    "P": "569"
+   },
+   {
+    "x": 2117.0,
+    "y": 9.4993,
+    "k": "10",
+    "P": "2117"
+   },
+   {
+    "x": 4171.0,
+    "y": 21.0355,
+    "k": "11",
+    "P": "4171"
+   },
+   {
+    "x": 8273.0,
+    "y": 33.7261,
+    "k": "12",
+    "P": "8273"
+   },
+   {
+    "x": 16471.0,
+    "y": 43.4117,
+    "k": "13",
+    "P": "16471"
+   }
+  ],
+  "full": [
+   {
+    "x": 65.0,
+    "y": 1.5218,
+    "k": "4",
+    "P": "65"
+   },
+   {
+    "x": 173.0,
+    "y": 1.5464,
+    "k": "6",
+    "P": "173"
+   },
+   {
+    "x": 569.0,
+    "y": 1.5367,
+    "k": "8",
+    "P": "569"
+   },
+   {
+    "x": 2117.0,
+    "y": 1.5328,
+    "k": "10",
+    "P": "2117"
+   },
+   {
+    "x": 4171.0,
+    "y": 1.5286,
+    "k": "11",
+    "P": "4171"
+   },
+   {
+    "x": 8273.0,
+    "y": 1.5455,
+    "k": "12",
+    "P": "8273"
+   },
+   {
+    "x": 16471.0,
+    "y": 2.3577,
+    "k": "13",
+    "P": "16471"
+   }
+  ],
+  "comp": [
+   {
+    "x": 65.0,
+    "y": 1.5775,
+    "k": "4",
+    "P": "65"
+   },
+   {
+    "x": 173.0,
+    "y": 1.5354,
+    "k": "6",
+    "P": "173"
+   },
+   {
+    "x": 569.0,
+    "y": 1.5271,
+    "k": "8",
+    "P": "569"
+   },
+   {
+    "x": 2117.0,
+    "y": 1.5381,
+    "k": "10",
+    "P": "2117"
+   },
+   {
+    "x": 4171.0,
+    "y": 1.5444,
+    "k": "11",
+    "P": "4171"
+   },
+   {
+    "x": 8273.0,
+    "y": 1.5626,
+    "k": "12",
+    "P": "8273"
+   },
+   {
+    "x": 16471.0,
+    "y": 2.3151,
+    "k": "13",
+    "P": "16471"
+   }
+  ],
+  "spd": [
+   {
+    "x": 65.0,
+    "y": 1.29
+   },
+   {
+    "x": 173.0,
+    "y": 2.59
+   },
+   {
+    "x": 569.0,
+    "y": 3.36
+   },
+   {
+    "x": 2117.0,
+    "y": 6.18
+   },
+   {
+    "x": 4171.0,
+    "y": 13.62
+   },
+   {
+    "x": 8273.0,
+    "y": 21.58
+   },
+   {
+    "x": 16471.0,
+    "y": 18.75
+   }
+  ],
+  "shr": [
+   {
+    "x": 65.0,
+    "y": 0.96
+   },
+   {
+    "x": 173.0,
+    "y": 1.01
+   },
+   {
+    "x": 569.0,
+    "y": 1.01
+   },
+   {
+    "x": 2117.0,
+    "y": 1.0
+   },
+   {
+    "x": 4171.0,
+    "y": 0.99
+   },
+   {
+    "x": 8273.0,
+    "y": 0.99
+   },
+   {
+    "x": 16471.0,
+    "y": 1.02
+   }
+  ]
+ },
+ "real": {
+  "row": [
+   {
+    "x": 347.0,
+    "y": 2.074,
+    "bench": "anmlzoo_poweren",
+    "P": "347"
+   },
+   {
+    "x": 119.0,
+    "y": 2.109,
+    "bench": "anmlzoo_protomata",
+    "P": "119"
+   },
+   {
+    "x": 203.0,
+    "y": 2.0271,
+    "bench": "azoo_jquery",
+    "P": "203"
+   },
+   {
+    "x": 114.0,
+    "y": 2.0412,
+    "bench": "azoo_filemagic",
+    "P": "114"
+   }
+  ],
+  "sym": [
+   {
+    "x": 347.0,
+    "y": 1.5402,
+    "bench": "anmlzoo_poweren",
+    "P": "347"
+   },
+   {
+    "x": 119.0,
+    "y": 1.5468,
+    "bench": "anmlzoo_protomata",
+    "P": "119"
+   },
+   {
+    "x": 203.0,
+    "y": 1.5723,
+    "bench": "azoo_jquery",
+    "P": "203"
+   },
+   {
+    "x": 114.0,
+    "y": 1.554,
+    "bench": "azoo_filemagic",
+    "P": "114"
+   }
+  ],
+  "lay": [
+   {
+    "x": 347.0,
+    "y": 1.35,
+    "bench": "anmlzoo_poweren",
+    "P": "347"
+   },
+   {
+    "x": 119.0,
+    "y": 1.36,
+    "bench": "anmlzoo_protomata",
+    "P": "119"
+   },
+   {
+    "x": 203.0,
+    "y": 1.29,
+    "bench": "azoo_jquery",
+    "P": "203"
+   },
+   {
+    "x": 114.0,
+    "y": 1.31,
+    "bench": "azoo_filemagic",
+    "P": "114"
+   }
+  ]
+ },
+ "ilp": {
+  "ns": [
+   {
+    "x": 1.0,
+    "y": 0.521332
+   },
+   {
+    "x": 2.0,
+    "y": 0.272223
+   },
+   {
+    "x": 3.0,
+    "y": 0.199971
+   },
+   {
+    "x": 4.0,
+    "y": 0.161001
+   },
+   {
+    "x": 5.0,
+    "y": 0.153527
+   },
+   {
+    "x": 6.0,
+    "y": 0.147704
+   },
+   {
+    "x": 8.0,
+    "y": 0.137974
+   },
+   {
+    "x": 12.0,
+    "y": 0.13432
+   },
+   {
+    "x": 16.0,
+    "y": 0.129074
+   }
+  ],
+  "gth": [
+   {
+    "x": 1.0,
+    "y": 8.34132
+   },
+   {
+    "x": 2.0,
+    "y": 4.35558
+   },
+   {
+    "x": 3.0,
+    "y": 3.19953
+   },
+   {
+    "x": 4.0,
+    "y": 2.57601
+   },
+   {
+    "x": 5.0,
+    "y": 2.45644
+   },
+   {
+    "x": 6.0,
+    "y": 2.36327
+   },
+   {
+    "x": 8.0,
+    "y": 2.20758
+   },
+   {
+    "x": 12.0,
+    "y": 2.14912
+   },
+   {
+    "x": 16.0,
+    "y": 2.06518
+   }
+  ],
+  "vss": [
+   {
+    "x": 1.0,
+    "y": 2.94057
+   },
+   {
+    "x": 2.0,
+    "y": 5.63146
+   },
+   {
+    "x": 3.0,
+    "y": 7.6662
+   },
+   {
+    "x": 4.0,
+    "y": 9.52179
+   },
+   {
+    "x": 5.0,
+    "y": 9.98529
+   },
+   {
+    "x": 6.0,
+    "y": 10.379
+   },
+   {
+    "x": 8.0,
+    "y": 11.1109
+   },
+   {
+    "x": 12.0,
+    "y": 11.4132
+   },
+   {
+    "x": 16.0,
+    "y": 11.8771
+   }
+  ],
+  "vg1": [
+   {
+    "x": 1.0,
+    "y": 1.0
+   },
+   {
+    "x": 2.0,
+    "y": 1.91509
+   },
+   {
+    "x": 3.0,
+    "y": 2.60704
+   },
+   {
+    "x": 4.0,
+    "y": 3.23808
+   },
+   {
+    "x": 5.0,
+    "y": 3.3957
+   },
+   {
+    "x": 6.0,
+    "y": 3.52957
+   },
+   {
+    "x": 8.0,
+    "y": 3.77849
+   },
+   {
+    "x": 12.0,
+    "y": 3.88127
+   },
+   {
+    "x": 16.0,
+    "y": 4.03903
+   }
+  ],
+  "scalar_ns": 1.53302,
+  "ok": true
+ },
+ "merge": {
+  "rows": [
+   {
+    "bench": "anmlzoo_snort_id3",
+    "P": "45",
+    "V": "14",
+    "paths_drop": 4.00064,
+    "paths_merge": 2.00077,
+    "sc_seq_ms": 7.1858,
+    "sc_drop_ms": 4.83888,
+    "sc_merge_ms": 2.63289,
+    "vec_drop_ms": 8.93394,
+    "vec_merge_ms": 9.12987,
+    "sc_mergex": 1.83786,
+    "vec_mergex": 0.97854
+   },
+   {
+    "bench": "anmlzoo_poweren",
+    "P": "347",
+    "V": "56",
+    "paths_drop": 9.00301,
+    "paths_merge": 4.00333,
+    "sc_seq_ms": 16.1821,
+    "sc_drop_ms": 10.5875,
+    "sc_merge_ms": 4.88244,
+    "vec_drop_ms": 8.99075,
+    "vec_merge_ms": 9.42098,
+    "sc_mergex": 2.16849,
+    "vec_mergex": 0.954332
+   },
+   {
+    "bench": "anmlzoo_protomata",
+    "P": "119",
+    "V": "31",
+    "paths_drop": 4.00173,
+    "paths_merge": 2.00186,
+    "sc_seq_ms": 7.17251,
+    "sc_drop_ms": 4.86188,
+    "sc_merge_ms": 2.41031,
+    "vec_drop_ms": 10.5546,
+    "vec_merge_ms": 10.8839,
+    "sc_mergex": 2.01711,
+    "vec_mergex": 0.969741
+   },
+   {
+    "bench": "azoo_jquery",
+    "P": "203",
+    "V": "53",
+    "paths_drop": 4.00314,
+    "paths_merge": 2.00326,
+    "sc_seq_ms": 7.20349,
+    "sc_drop_ms": 4.8493,
+    "sc_merge_ms": 2.43378,
+    "vec_drop_ms": 9.34711,
+    "vec_merge_ms": 9.53628,
+    "sc_mergex": 1.9925,
+    "vec_mergex": 0.980163
+   },
+   {
+    "bench": "azoo_filemagic",
+    "P": "114",
+    "V": "35",
+    "paths_drop": 4.00198,
+    "paths_merge": 2.00211,
+    "sc_seq_ms": 7.19247,
+    "sc_drop_ms": 4.92697,
+    "sc_merge_ms": 2.50212,
+    "vec_drop_ms": 8.74662,
+    "vec_merge_ms": 8.85894,
+    "sc_mergex": 1.96912,
+    "vec_mergex": 0.987322
+   }
+  ],
+  "ok": true
+ }
+};
+
+const BASELINE = {label:'baseline', borderColor:'#9E9E9E', borderWidth:1,
+                  borderDash:[4,4], pointRadius:0, fill:false};
+
+function ds(label, color, data, dashed) {
+  return {label, data, borderColor:color, backgroundColor:color, borderWidth:2,
+          borderDash: dashed ? [6,3] : [], pointRadius:3, pointHoverRadius:5,
+          fill:false, tension:0.1};
+}
+
+/* Vertical L1D / L2 reference lines for the table-size charts. */
+function cacheLines() {
+  const a = {};
+  if (DATA.l1) a.l1 = {type:'line', scaleID:'x', value:DATA.l1, borderColor:'#e8a',
+    borderWidth:1.5, borderDash:[5,4],
+    label:{display:true, content:'L1D '+DATA.l1+'KB', position:'start', backgroundColor:'#e8a', font:{size:10}}};
+  if (DATA.l2) a.l2 = {type:'line', scaleID:'x', value:DATA.l2, borderColor:'#c66',
+    borderWidth:1.5, borderDash:[5,4],
+    label:{display:true, content:'L2 '+DATA.l2+'KB', position:'start', backgroundColor:'#c66', font:{size:10}}};
+  return a;
+}
+
+/* {x,y}-point line chart (parsing:false), styled to match the suite reports.
+   yZero=false lets the y-axis auto-scale (to make a small gap visible). */
+function xyChart(canvas, datasets, title, xTitle, yTitle, xType, ann, tip, yZero, yRange) {
+  const y = {title:{display:true, text:yTitle}, ticks:{font:{size:11}}};
+  if (yRange) { y.min = yRange[0]; y.max = yRange[1]; }   // explicit window (e.g. centered at 1)
+  else        { y.beginAtZero = (yZero !== false); }
+  new Chart(canvas, {
+    type:'line',
+    data:{datasets},
+    options:{
+      animation:false, responsive:true, parsing:false,
+      plugins:{
+        title:{display:true, text:title, font:{size:13, weight:'bold'}},
+        legend:{display:false},
+        annotation: ann ? {annotations: ann} : {},
+        tooltip: tip ? {callbacks:{label: tip}} : {},
+      },
+      scales:{
+        x:{type:xType, title:{display:true, text:xTitle}, ticks:{font:{size:11}}},
+        y,
+      },
+    },
+  });
+}
+
+/* Categorical bar chart — used for the real-world tab so each bar is clearly
+   labelled with its benchmark name. `ann` can add a y=1 baseline line. */
+function barDS(label, color, data) {
+  return {label, data, backgroundColor:color, borderColor:color, borderWidth:1};
+}
+function barChart(canvas, labels, datasets, title, yTitle, ann, tip) {
+  new Chart(canvas, {
+    type:'bar',
+    data:{labels, datasets},
+    options:{
+      animation:false, responsive:true,
+      plugins:{
+        title:{display:true, text:title, font:{size:13, weight:'bold'}},
+        legend:{display:false},
+        annotation: ann ? {annotations: ann} : {},
+        tooltip: tip ? {callbacks:tip} : {},
+      },
+      scales:{
+        x:{ticks:{font:{size:11}}},
+        y:{title:{display:true, text:yTitle}, beginAtZero:true, ticks:{font:{size:11}}},
+      },
+    },
+  });
+}
+const ONE_LINE = {one:{type:'line', scaleID:'y', value:1, borderColor:'#9E9E9E',
+                       borderWidth:1, borderDash:[4,4]}};
+
+function addChart(parent, id, wide) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap' + (wide ? ' chart-wide' : '');
+  const c = document.createElement('canvas');
+  c.id = id;
+  wrap.appendChild(c);
+  parent.appendChild(wrap);
+  return c;
+}
+
+function grid(parent) {
+  const g = document.createElement('div');
+  g.className = 'chart-grid';
+  parent.appendChild(g);
+  return g;
+}
+
+function h3(parent, text) {
+  const h = document.createElement('h3');
+  h.textContent = text;
+  parent.appendChild(h);
+}
+
+/* Explicit legend chip row, placed above each chart (matching the suite reports).
+   Items are [color, label] or [color, label, dashed]. */
+function legend(parent, items) {
+  const div = document.createElement('div');
+  div.className = 'legend';
+  div.innerHTML = items.map(function(it) {
+    const color = it[0], label = it[1], dashed = it[2];
+    if (!color) return '<span class="leg-item">' + label + '</span>';
+    const style = dashed ? 'color:' + color : 'background:' + color;
+    return '<span class="leg-item"><span class="leg-line' + (dashed ? ' dashed' : '') +
+           '" style="' + style + '"></span> ' + label + '</span>';
+  }).join('');
+  parent.appendChild(div);
+}
+
+const bar    = document.getElementById('tab-bar');
+const panels = document.getElementById('panels');
+
+function addTab(id, label, active) {
+  const btn = document.createElement('div');
+  btn.className = 'tab-btn' + (active ? ' active' : '');
+  btn.textContent = label;
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+  };
+  bar.appendChild(btn);
+  const panel = document.createElement('div');
+  panel.id = id;
+  panel.className = 'tab-panel' + (active ? ' active' : '');
+  panels.appendChild(panel);
+  return panel;
+}
+
+const KB_X = 'transition-table size (KB, int32 layout = |P|×256×4)';
+
+/* ── Tab 1: synthetic cache cliff ── */
+if (DATA.synth && DATA.synth.row.length) {
+  const s = DATA.synth, p = addTab('syn', 'Synthetic cache cliff', true);
+  const tip = c => c.dataset.label + ': ' + c.parsed.y.toFixed(3) +
+                   ' ns  (k=' + c.raw.k + ', |P|=' + c.raw.P + ')';
+
+  h3(p, 'ns / transition vs table size — row-major int32 vs symbol-major int16 (full 256)');
+  legend(p, [['#B71C1C','row-major int32'], ['#7B1FA2','symbol-major int16 (full 256)']]);
+  xyChart(addChart(grid(p), 'syn-ns', true), [
+    ds('row-major int32', '#B71C1C', s.row),
+    ds('symbol-major int16 (full 256)', '#7B1FA2', s.full),
+  ], 'layout + width win', KB_X, 'ns / transition', 'logarithmic', cacheLines(), tip);
+
+  h3(p, 'Alphabet-compression speedup vs table size — symbol-major int16 full 256 ÷ compressed');
+  legend(p, [['#00897B','symbol int16 full 256 ÷ compressed (alphabet-compression speedup)'],
+             ['#9E9E9E','baseline (×1, no win)']]);
+  // Center the y-axis on ×1 so the subtle deviation from the baseline is visible.
+  const shrDev = Math.max(0.02, ...s.shr.map(d => Math.abs(d.y - 1)));
+  xyChart(addChart(grid(p), 'syn-ns-shrink', true), [
+    ds('full 256 ÷ compressed', '#00897B', s.shr),
+    {...BASELINE, data: s.shr.map(d => ({x:d.x, y:1}))},
+  ], 'alphabet-compression speedup (full ÷ compressed) — y-axis centered on ×1',
+     KB_X, 'speedup (×, >1 = compressed faster)', 'logarithmic', cacheLines(),
+     null, true, [1 - shrDev * 1.15, 1 + shrDev * 1.15]);
+
+  h3(p, 'Speedup vs table size — total layout win (row-major int32 → symbol int16 compressed)');
+  legend(p, [['#1565C0','row-major int32 → symbol int16 compressed (total: layout + width + alphabet)'],
+             ['#9E9E9E','baseline (×1, no win)']]);
+  xyChart(addChart(grid(p), 'syn-spd', true), [
+    ds('row int32 → symbol compressed (total)', '#1565C0', s.spd),
+    {...BASELINE, data: s.spd.map(d => ({x:d.x, y:1}))},
+  ], 'speedup (×, higher = faster lookup)', KB_X, 'speedup (×)', 'logarithmic', cacheLines());
+}
+
+/* ── Tab 2: real-world (.*-wrapped) — bar charts, one bar group per benchmark so
+   it is unambiguous which value belongs to which signature ── */
+if (DATA.real && DATA.real.row.length) {
+  const r = DATA.real, p = addTab('real', 'Real-world (.* wrapped)', !(DATA.synth && DATA.synth.row.length));
+  const names = r.row.map(d => d.bench);
+  // |P| / table-KB footer for the tooltips (indexed by bar position).
+  const meta = c => '|P|=' + r.row[c[0].dataIndex].P + ',  ' +
+                    r.row[c[0].dataIndex].x + ' KB (int32 table)';
+
+  h3(p, 'Layout speedup per benchmark — time row-major int32 ÷ time symbol-major int16');
+  legend(p, [['#00897B','speedup row int32 → symbol int16'], ['#9E9E9E','baseline (×1)', true]]);
+  barChart(addChart(grid(p), 'real-spd', true), names,
+    [barDS('row int32 ÷ symbol int16', '#00897B', r.lay.map(d => d.y))],
+    'speedup row int32 → symbol int16  (>1 = symbol faster)', 'speedup (×)',
+    ONE_LINE, {label: c => 'speedup: ' + c.parsed.y.toFixed(2) + '×', footer: meta});
+
+  h3(p, 'Per-layout speed per benchmark — ns / transition (lower = faster)');
+  legend(p, [['#B71C1C','row-major int32'], ['#1565C0','symbol-major int16 (engine)']]);
+  barChart(addChart(grid(p), 'real-ns', true), names, [
+    barDS('row-major int32', '#B71C1C', r.row.map(d => d.y)),
+    barDS('symbol-major int16', '#1565C0', r.sym.map(d => d.y)),
+  ], 'ns / transition by layout', 'ns / transition', null,
+     {label: c => c.dataset.label + ': ' + c.parsed.y.toFixed(3) + ' ns', footer: meta});
+}
+
+/* ── Tab 3: ILP gather sweep ── */
+if (DATA.ilp) {
+  const il = DATA.ilp, p = addTab('ilp', 'ILP gather', false);
+  const gX = 'G — tiles interleaved (16 paths each)';
+
+  h3(p, 'ns per transition vs G' + (il.ok ? '  (λ all MATCH)' : '  (λ FAIL)'));
+  legend(p, [['#00897B','ns / lane-transition'], ['#e9a23b','ns / gather'],
+             ['#c66','scalar baseline', true]]);
+  const scal = {type:'line', scaleID:'y', value:il.scalar_ns, borderColor:'#c66',
+    borderWidth:1.5, borderDash:[5,4],
+    label:{display:true, content:'scalar '+il.scalar_ns.toFixed(2)+' ns/lane', position:'end',
+           backgroundColor:'#c66', font:{size:10}}};
+  new Chart(addChart(grid(p), 'ilp-ns', true), {type:'line',
+    data:{datasets:[
+      ds('ns / lane-transition', '#00897B', il.ns),
+      {...ds('ns / gather', '#e9a23b', il.gth), yAxisID:'y2'},
+    ]},
+    options:{animation:false, responsive:true, parsing:false,
+      plugins:{title:{display:true,text:'gather latency / throughput',font:{size:13,weight:'bold'}},
+               legend:{display:false}, annotation:{annotations:{scal}}},
+      scales:{x:{type:'linear',title:{display:true,text:gX},ticks:{font:{size:11}}},
+              y:{title:{display:true,text:'ns / lane-transition'},beginAtZero:true},
+              y2:{position:'right',title:{display:true,text:'ns / gather'},grid:{drawOnChartArea:false},beginAtZero:true}}}});
+
+  h3(p, 'Speedup vs G — vs scalar (total) and vs G=1 (ILP latency-hiding only)');
+  legend(p, [['#1565C0','vs scalar (total)'], ['#7B1FA2','vs G=1 (ILP only)'],
+             ['#9E9E9E','baseline (×1)']]);
+  xyChart(addChart(grid(p), 'ilp-spd', true), [
+    ds('vs scalar (total)', '#1565C0', il.vss),
+    ds('vs G=1 (ILP only)', '#7B1FA2', il.vg1),
+    {...BASELINE, data: il.vss.map(d => ({x:d.x, y:1}))},
+  ], 'gather speedup', gX, 'speedup (×)', 'linear', null);
+} else {
+  const p = addTab('ilp', 'ILP gather', false);
+  const note = document.createElement('p');
+  note.className = 'subtitle';
+  note.innerHTML = 'No ILP data — the multi-tile gather sweep needs an AVX-512 build. ' +
+                   'Run <code>make run-probes</code> on the x86 box.';
+  p.appendChild(note);
+}
+
+/* ── Tab 4: path merging — the isolated gain of merging converging paths at the
+   compaction boundaries, per reach kernel (drop-only vs drop+merge, same loop
+   structure), plus the active-path decay that produces it ── */
+if (DATA.merge && DATA.merge.rows.length) {
+  const m = DATA.merge, p = addTab('mrg', 'Path merging', false);
+  const names = m.rows.map(d => d.bench);
+  const hasVec = m.rows.some(d => d.vec_mergex > 0);
+  const meta = c => { const r = m.rows[c[0].dataIndex];
+    return '|P|=' + r.P + ',  |I^Bmin|=' + r.V; };
+
+  h3(p, 'Merging speedup per kernel — time drop-only ÷ time drop+merge (same phased loop)');
+  legend(p, [['#1565C0','scalar'], ...(hasVec ? [['#7B1FA2','vector']] : []),
+             ['#9E9E9E','baseline (×1, no gain)', true]]);
+  barChart(addChart(grid(p), 'mrg-spd', true), names, [
+    barDS('scalar drop ÷ merge', '#1565C0', m.rows.map(d => d.sc_mergex)),
+    ...(hasVec ? [barDS('vector drop ÷ merge', '#7B1FA2', m.rows.map(d => d.vec_mergex))] : []),
+  ], 'isolated merging gain  (>1 = merging faster)', 'speedup (×)',
+     ONE_LINE, {label: c => c.dataset.label + ': ' + c.parsed.y.toFixed(2) + '×', footer: meta});
+
+  h3(p, 'Why: mean active paths per character — dead-dropping alone vs with merging');
+  legend(p, [['#B71C1C','drop-only (paths stay alive and converge)'],
+             ['#00897B','drop + merge']]);
+  barChart(addChart(grid(p), 'mrg-paths', true), names, [
+    barDS('drop-only', '#B71C1C', m.rows.map(d => d.paths_drop)),
+    barDS('drop + merge', '#00897B', m.rows.map(d => d.paths_merge)),
+  ], 'mean active paths / char  (|I^Bmin| at chunk start; lower = less reach work)',
+     'active paths / char', null,
+     {label: c => c.dataset.label + ': ' + c.parsed.y.toFixed(2) + ' paths/char', footer: meta});
+
+  h3(p, 'Absolute reach time per variant — whole capped input as one chunk');
+  legend(p, [['#B71C1C','scalar seq (per-seed full chunk)'], ['#e9a23b','scalar drop-only'],
+             ['#1565C0','scalar drop+merge (production)'],
+             ...(hasVec ? [['#ce93d8','vector drop-only'], ['#7B1FA2','vector drop+merge (production)']] : [])]);
+  barChart(addChart(grid(p), 'mrg-ms', true), names, [
+    barDS('scalar seq', '#B71C1C', m.rows.map(d => d.sc_seq_ms)),
+    barDS('scalar drop-only', '#e9a23b', m.rows.map(d => d.sc_drop_ms)),
+    barDS('scalar drop+merge', '#1565C0', m.rows.map(d => d.sc_merge_ms)),
+    ...(hasVec ? [barDS('vector drop-only', '#ce93d8', m.rows.map(d => d.vec_drop_ms)),
+                  barDS('vector drop+merge', '#7B1FA2', m.rows.map(d => d.vec_merge_ms))] : []),
+  ], 'reach time by kernel variant' + (m.ok ? '  (λ all MATCH)' : '  (λ FAIL)'), 'ms', null,
+     {label: c => c.dataset.label + ': ' + c.parsed.y.toFixed(3) + ' ms', footer: meta});
+}
+</script>
+
+</body>
+</html>

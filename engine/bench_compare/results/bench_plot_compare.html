@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RI-DFA Benchmark</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:16px;background:#f5f5f5;color:#212121}
+  h2{margin:0 0 4px}
+  .subtitle{color:#555;margin:0 0 4px;font-size:13px}
+  .machine{color:#777;margin:0 0 14px;font-size:11px;font-family:monospace}
+  code{background:#eee;padding:1px 4px;border-radius:3px;font-size:12px}
+
+  /* ── tabs ── */
+  .tab-bar{display:flex;gap:0;margin-bottom:-1px;border-bottom:1px solid #ccc}
+  .tab-btn{padding:8px 22px;cursor:pointer;border:1px solid transparent;
+           border-bottom:none;border-radius:4px 4px 0 0;background:#e8e8e8;
+           font-size:13px;font-weight:500;color:#555;transition:background .15s}
+  .tab-btn:hover{background:#f0f0f0}
+  .tab-btn.active{background:white;border-color:#ccc;color:#000;font-weight:600}
+  .tab-panel{display:none;border:1px solid #ccc;border-radius:0 4px 4px 4px;
+             background:white;padding:14px}
+  .tab-panel.active{display:block}
+
+  /* ── shared legend ── */
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;
+          padding:8px 12px;background:#fafafa;border:1px solid #e0e0e0;
+          border-radius:4px;font-size:12px}
+  .leg-item{display:flex;align-items:center;gap:5px}
+  .leg-line{display:inline-block;width:28px;height:3px;border-radius:2px}
+  .leg-line.dashed{background:none !important;
+    border-bottom:2px dashed currentColor;height:0;margin-top:3px}
+
+  /* ── chart grid ── */
+  .chart-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart-wrap{background:white;border:1px solid #e0e0e0;border-radius:4px;
+              padding:8px;position:relative}
+</style>
+</head>
+<body>
+
+<h2>RI-DFA vs DFA - Parallel Recognition Benchmark</h2>
+<p class="subtitle">
+  Regex: <code>((hfj)z)*</code> &nbsp;·&nbsp; text: <em>hfjz</em> repeated
+  to 6 lengths &nbsp;·&nbsp; threads: 2 … 66, step 8
+</p>
+<p class="machine">&#x1F4BB; Intel(R) Xeon(R) Gold 6418H · 48 cores / 48 hw threads · 125 GB RAM · Linux 5.15.0-179-generic</p>
+
+<div class="tab-bar">
+  <div class="tab-btn active" onclick="showTab('abs',this)">Absolute Time [ms]</div>
+  <div class="tab-btn"        onclick="showTab('spd',this)">Speedup  (DFA / RI-DFA)</div>
+  <div class="tab-btn" onclick="showTab('cmp',this)">C++ vs Java (RI-DFA)</div>
+</div>
+
+<!-- ── Tab 1: Absolute Time ── -->
+<div id="abs" class="tab-panel active">
+  <div class="legend">
+    <span class="leg-item">
+      <span class="leg-line" style="background:#1565C0"></span> C++ RI-DFA
+    </span>
+    <span class="leg-item">
+      <span class="leg-line" style="background:#B71C1C"></span> C++ DFA
+    </span>
+    <span class="leg-item"><span class="leg-line dashed" style="color:#42A5F5"></span> Java RI-DFA</span><span class="leg-item"><span class="leg-line dashed" style="color:#EF5350"></span> Java DFA</span>
+  </div>
+  <div class="chart-grid" id="abs-grid"></div>
+</div>
+
+<!-- ── Tab 2: Speedup ── -->
+<div id="spd" class="tab-panel">
+  <div class="legend">
+    <span class="leg-item">
+      <span class="leg-line" style="background:#1565C0"></span> C++ speedup
+    </span>
+    <span class="leg-item"><span class="leg-line dashed" style="color:#E65100"></span> Java speedup</span>
+    <span class="leg-item" style="color:#888">
+      <span class="leg-line" style="background:#9E9E9E"></span> baseline (ratio&thinsp;=&thinsp;1)
+    </span>
+  </div>
+  <div class="chart-grid" id="spd-grid"></div>
+</div>
+
+
+<!-- ── Tab 3: C++ vs Java RI-DFA speedup ── -->
+<div id="cmp" class="tab-panel">
+  <div class="legend">
+    <span class="leg-item"><span class="leg-line" style="background:#7B1FA2"></span> Java&thinsp;/&thinsp;C++ RI-DFA time ratio</span>
+    <span class="leg-item" style="color:#888"><span class="leg-line" style="background:#9E9E9E"></span> baseline (ratio&thinsp;=&thinsp;1, C++ and Java equally fast)</span>
+  </div>
+  <div class="chart-grid" id="cmp-grid"></div>
+</div>
+
+<script>
+const DATA = {
+  "lengths": [
+    "410K",
+    "819K",
+    "2M",
+    "3M",
+    "7M",
+    "13M"
+  ],
+  "has_java": true,
+  "abs": {
+    "cpp_ridfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.5,
+          0.9,
+          1.2,
+          1.7,
+          1.7,
+          2.0,
+          2.6,
+          2.8,
+          3.5
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          2.9,
+          1.2,
+          1.1,
+          1.8,
+          2.1,
+          2.3,
+          3.1,
+          3.5,
+          5.2
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          5.7,
+          2.1,
+          2.2,
+          1.7,
+          2.1,
+          2.5,
+          3.0,
+          3.0,
+          3.7
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          10.5,
+          4.7,
+          3.3,
+          3.3,
+          3.6,
+          2.8,
+          3.0,
+          4.0,
+          4.0
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          21.0,
+          9.1,
+          7.8,
+          5.4,
+          5.8,
+          6.4,
+          6.8,
+          7.5,
+          7.0
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          41.1,
+          17.3,
+          14.8,
+          13.8,
+          13.3,
+          13.6,
+          15.7,
+          12.4,
+          12.0
+        ]
+      }
+    },
+    "cpp_dfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.6,
+          1.1,
+          1.1,
+          1.4,
+          1.6,
+          1.8,
+          2.4,
+          3.1,
+          3.8
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.2,
+          1.1,
+          1.4,
+          1.5,
+          2.0,
+          2.6,
+          2.7,
+          3.4,
+          3.1
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          5.9,
+          2.2,
+          2.0,
+          2.2,
+          1.8,
+          2.3,
+          3.0,
+          2.8,
+          3.4
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          11.4,
+          4.8,
+          3.3,
+          3.7,
+          3.6,
+          2.7,
+          3.3,
+          3.7,
+          3.5
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          23.1,
+          9.7,
+          8.0,
+          5.7,
+          6.1,
+          6.1,
+          6.6,
+          7.0,
+          6.9
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          45.2,
+          18.2,
+          14.9,
+          14.0,
+          13.4,
+          13.8,
+          16.3,
+          11.6,
+          12.3
+        ]
+      }
+    },
+    "java_ridfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.6,
+          3.2,
+          4.1,
+          6.8,
+          8.9,
+          11.3,
+          13.4,
+          17.1,
+          19.7
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.8,
+          2.8,
+          4.0,
+          6.1,
+          9.2,
+          11.0,
+          13.3,
+          17.2,
+          19.0
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.9,
+          3.8,
+          5.2,
+          7.7,
+          9.6,
+          11.0,
+          14.9,
+          17.5,
+          18.7
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          6.6,
+          4.3,
+          5.7,
+          7.7,
+          7.6,
+          11.0,
+          12.6,
+          15.1,
+          17.3
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          13.1,
+          5.3,
+          4.3,
+          4.7,
+          8.5,
+          10.6,
+          12.1,
+          15.9,
+          17.7
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          23.6,
+          7.4,
+          7.6,
+          5.2,
+          7.5,
+          10.5,
+          12.6,
+          15.6,
+          19.5
+        ]
+      }
+    },
+    "java_dfa": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.5,
+          4.3,
+          4.5,
+          5.5,
+          8.1,
+          10.3,
+          11.6,
+          16.7,
+          18.8
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.9,
+          2.3,
+          4.9,
+          6.2,
+          8.6,
+          11.5,
+          13.1,
+          16.0,
+          19.5
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          3.7,
+          3.9,
+          4.1,
+          7.7,
+          8.7,
+          11.5,
+          13.8,
+          16.2,
+          19.9
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          6.8,
+          4.1,
+          5.9,
+          7.3,
+          7.2,
+          10.3,
+          11.7,
+          16.0,
+          18.6
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          12.4,
+          5.4,
+          4.1,
+          3.9,
+          7.9,
+          12.0,
+          11.9,
+          15.6,
+          14.4
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          23.8,
+          8.0,
+          7.1,
+          6.6,
+          7.6,
+          10.5,
+          11.2,
+          15.5,
+          19.1
+        ]
+      }
+    }
+  },
+  "speedup": {
+    "cpp": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.1,
+          1.19,
+          0.91,
+          0.84,
+          0.93,
+          0.91,
+          0.95,
+          1.11,
+          1.09
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.1,
+          0.94,
+          1.25,
+          0.84,
+          0.96,
+          1.16,
+          0.85,
+          0.98,
+          0.6
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.03,
+          1.09,
+          0.9,
+          1.34,
+          0.88,
+          0.93,
+          1.02,
+          0.93,
+          0.92
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.08,
+          1.03,
+          1.02,
+          1.14,
+          1.0,
+          0.98,
+          1.13,
+          0.93,
+          0.87
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.1,
+          1.07,
+          1.03,
+          1.04,
+          1.05,
+          0.95,
+          0.96,
+          0.94,
+          0.99
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.1,
+          1.06,
+          1.01,
+          1.01,
+          1.01,
+          1.02,
+          1.04,
+          0.93,
+          1.03
+        ]
+      }
+    },
+    "java": {
+      "410K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.94,
+          1.37,
+          1.12,
+          0.8,
+          0.91,
+          0.91,
+          0.86,
+          0.98,
+          0.96
+        ]
+      },
+      "819K": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.06,
+          0.84,
+          1.21,
+          1.01,
+          0.93,
+          1.04,
+          0.99,
+          0.93,
+          1.03
+        ]
+      },
+      "2M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.96,
+          1.02,
+          0.79,
+          0.99,
+          0.9,
+          1.05,
+          0.93,
+          0.93,
+          1.07
+        ]
+      },
+      "3M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.04,
+          0.94,
+          1.03,
+          0.96,
+          0.95,
+          0.94,
+          0.93,
+          1.06,
+          1.08
+        ]
+      },
+      "7M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          0.95,
+          1.01,
+          0.97,
+          0.83,
+          0.93,
+          1.14,
+          0.99,
+          0.98,
+          0.82
+        ]
+      },
+      "13M": {
+        "x": [
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66
+        ],
+        "y": [
+          1.01,
+          1.09,
+          0.94,
+          1.25,
+          1.02,
+          1.0,
+          0.89,
+          0.99,
+          0.98
+        ]
+      }
+    }
+  },
+  "cpp_vs_java": {
+    "410K": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        1.0666666666666667,
+        3.555555555555556,
+        3.4166666666666665,
+        4.0,
+        5.235294117647059,
+        5.65,
+        5.153846153846154,
+        6.107142857142858,
+        5.628571428571428
+      ]
+    },
+    "819K": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        0.6206896551724138,
+        2.3333333333333335,
+        3.6363636363636362,
+        3.3888888888888884,
+        4.3809523809523805,
+        4.782608695652175,
+        4.290322580645161,
+        4.914285714285714,
+        3.6538461538461537
+      ]
+    },
+    "2M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        0.6842105263157895,
+        1.8095238095238093,
+        2.3636363636363633,
+        4.529411764705882,
+        4.571428571428571,
+        4.4,
+        4.966666666666667,
+        5.833333333333333,
+        5.0540540540540535
+      ]
+    },
+    "3M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        0.6285714285714286,
+        0.9148936170212765,
+        1.7272727272727275,
+        2.3333333333333335,
+        2.111111111111111,
+        3.928571428571429,
+        4.2,
+        3.775,
+        4.325
+      ]
+    },
+    "7M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        0.6238095238095238,
+        0.5824175824175825,
+        0.5512820512820513,
+        0.8703703703703703,
+        1.4655172413793105,
+        1.6562499999999998,
+        1.7794117647058822,
+        2.12,
+        2.5285714285714285
+      ]
+    },
+    "13M": {
+      "x": [
+        2,
+        10,
+        18,
+        26,
+        34,
+        42,
+        50,
+        58,
+        66
+      ],
+      "y": [
+        0.5742092457420924,
+        0.4277456647398844,
+        0.5135135135135135,
+        0.37681159420289856,
+        0.5639097744360902,
+        0.7720588235294118,
+        0.802547770700637,
+        1.2580645161290323,
+        1.625
+      ]
+    }
+  }
+};
+
+const LENGTHS = DATA.lengths;
+
+/* Chart.js dataset defaults */
+function ds(label, color, dashed, data) {
+  return {
+    label, data,
+    borderColor: color, backgroundColor: color,
+    borderWidth: 2,
+    borderDash: dashed ? [6, 3] : [],
+    pointRadius: 3, pointHoverRadius: 5,
+    fill: false, tension: 0.1,
+  };
+}
+
+function makeCanvas(id) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap';
+  const c = document.createElement('canvas');
+  c.id = id;
+  wrap.appendChild(c);
+  return {wrap, canvas: c};
+}
+
+/* ── Build absolute-time charts ─────────────────────────────────────────── */
+const absGrid = document.getElementById('abs-grid');
+
+LENGTHS.forEach(function(len) {
+  const get = function(key) {
+    const s = DATA.abs[key][len];
+    return {x: s.x, y: s.y};
+  };
+
+  // Merge x-axes (thread counts) across all series
+  const allX = [...new Set([
+    ...get('cpp_ridfa').x, ...get('cpp_dfa').x,
+    ...get('java_ridfa').x, ...get('java_dfa').x,
+  ])].sort((a,b) => a-b);
+
+  function yAt(series, x) {
+    const i = series.x.indexOf(x);
+    return i >= 0 ? series.y[i] : null;
+  }
+
+  const datasets = [];
+  const cri = get('cpp_ridfa'),  cdfa = get('cpp_dfa');
+  const jri = get('java_ridfa'), jdfa = get('java_dfa');
+  if (cri.x.length)  datasets.push(ds('C++ RI-DFA',  '#1565C0', false, allX.map(x => yAt(cri, x))));
+  if (cdfa.x.length) datasets.push(ds('C++ DFA',     '#B71C1C', false, allX.map(x => yAt(cdfa, x))));
+  if (DATA.has_java && jri.x.length)  datasets.push(ds('Java RI-DFA', '#42A5F5', true,  allX.map(x => yAt(jri, x))));
+  if (DATA.has_java && jdfa.x.length) datasets.push(ds('Java DFA',    '#EF5350', true,  allX.map(x => yAt(jdfa, x))));
+
+  const {wrap, canvas} = makeCanvas('abs-' + len);
+  absGrid.appendChild(wrap);
+
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: allX, datasets },
+    options: {
+      animation: false, responsive: true,
+      plugins: {
+        title: { display: true, text: len, font: {size:13, weight:'bold'} },
+        legend: { display: false },
+      },
+      scales: {
+        x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+        y: { title: { display: true, text: 'time [ms]' }, beginAtZero: true,
+             ticks: {font:{size:11}} },
+      },
+    },
+  });
+});
+
+/* ── Build speedup charts ────────────────────────────────────────────────── */
+const spdGrid = document.getElementById('spd-grid');
+
+LENGTHS.forEach(function(len) {
+  const cpp  = DATA.speedup.cpp[len];
+  const java = DATA.speedup.java[len];
+
+  const allX = [...new Set([
+    ...cpp.x, ...(DATA.has_java ? java.x : []),
+  ])].sort((a,b) => a-b);
+
+  function yAt(series, x) {
+    const i = series.x.indexOf(x);
+    return i >= 0 ? series.y[i] : null;
+  }
+
+  const datasets = [];
+  if (cpp.x.length)
+    datasets.push(ds('C++',  '#1565C0', false, allX.map(x => yAt(cpp, x))));
+  if (DATA.has_java && java.x.length)
+    datasets.push(ds('Java', '#E65100', true,  allX.map(x => yAt(java, x))));
+
+  // Reference line y=1 (ratio=1 means no speedup)
+  if (allX.length) {
+    datasets.push({
+      label: 'baseline',
+      data: allX.map(() => 1),
+      borderColor: '#9E9E9E', borderWidth: 1,
+      borderDash: [4, 4], pointRadius: 0, fill: false,
+    });
+  }
+
+  const {wrap, canvas} = makeCanvas('spd-' + len);
+  spdGrid.appendChild(wrap);
+
+  new Chart(canvas, {
+    type: 'line',
+    data: { labels: allX, datasets },
+    options: {
+      animation: false, responsive: true,
+      plugins: {
+        title: { display: true, text: len, font: {size:13, weight:'bold'} },
+        legend: { display: false },
+      },
+      scales: {
+        x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+        y: { title: { display: true, text: 'DFA / RI-DFA' }, ticks: {font:{size:11}} },
+      },
+    },
+  });
+});
+
+/* ── Build C++ vs Java RI-DFA comparison charts ──────────────────────────── */
+if (DATA.has_java) {
+  const cmpGrid = document.getElementById('cmp-grid');
+
+  LENGTHS.forEach(function(len) {
+    const ratio = DATA.cpp_vs_java[len];
+    const allX  = [...ratio.x].sort((a,b) => a-b);
+
+    function yAt(series, x) {
+      const i = series.x.indexOf(x);
+      return i >= 0 ? series.y[i] : null;
+    }
+
+    const datasets = [];
+    if (ratio.x.length)
+      datasets.push(ds('Java / C++ RI-DFA time', '#7B1FA2', false,
+                       allX.map(x => yAt(ratio, x))));
+    if (allX.length)
+      datasets.push({ label: 'baseline', data: allX.map(() => 1),
+                      borderColor: '#9E9E9E', borderWidth: 1,
+                      borderDash: [4, 4], pointRadius: 0, fill: false });
+
+    const {wrap, canvas} = makeCanvas('cmp-' + len);
+    cmpGrid.appendChild(wrap);
+
+    new Chart(canvas, {
+      type: 'line',
+      data: { labels: allX, datasets },
+      options: {
+        animation: false, responsive: true,
+        plugins: {
+          title: { display: true, text: len, font: {size:13, weight:'bold'} },
+          legend: { display: false },
+        },
+        scales: {
+          x: { title: { display: true, text: 'threads' }, ticks: {font:{size:11}} },
+          y: { title: { display: true, text: 'Java time ∕ C++ time' },
+               ticks: {font:{size:11}} },
+        },
+      },
+    });
+  });
+}
+
+/* ── Tab switching ───────────────────────────────────────────────────────── */
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+
+</body>
+</html>

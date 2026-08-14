@@ -1,0 +1,26 @@
+=== RI-DFA single-chunk single-tile scalar-vs-vector A/B (arch: -march=native) ===
+RI-DFA single-chunk single-tile A/B  (scalar MLP decomposition vs vector gather)
+  regex : .*A.*B.*C.*D.*E.*F.*G.*H.*I.*J.*K.*L.*M.*N.*O.*P.*Q.*R.*S.*T…
+  chunk : 1000000 chars   |P|=2084   |I^Bmin|=63   tile=16 paths (all alive)
+  vector: AVX3_DL
+
+SPEEDUP   (line = numerator / denominator : throughput ratio)
+  kernels: ONE vector kernel = the AVX-512 gather; FOUR scalar kernels do the
+           same 16-path work, differing only in how much MLP they expose:
+           char-major (max MLP) > path-major ~ serial (no MLP) ~ 1 path.
+
+  vector: 16 lanes / 1 gather               :  16.00x   theoretical maximum
+  vector gather / scalar 1-live-path        :   3.45x   peak ceiling — scalar can't pipeline
+  vector gather / scalar serial             :   3.43x   scalar fully serialized (0 MLP)
+  vector gather / scalar path-major         :   3.46x   scalar per-path dependent chains
+  vector gather / scalar char-major         :   0.68x   <-- real, fair: scalar uses MLP
+  scalar char-major / scalar serial         :   5.05x   MLP the scalar recovers
+  scalar char-major / scalar 1-live-path    :   5.09x   fair scalar vs one latency-bound path
+  scalar char-major = path-major = vector   :  MATCH    correctness
+
+HW COUNTERS  (perf CPU cycles — independent confirmation of the wall clock)
+  vector gather / scalar char-major         :   0.68x   fair speedup (cf. wall-clock above)
+  vector gather / scalar serial             :   3.43x   peak ceiling
+  vector gather / scalar 1-live-path        :   3.45x   peak ceiling (1-path baseline)
+  scalar char-major / scalar serial         :   5.05x   scalar MLP recovered
+  IPC: vector 0.36 | char-major 6.31 | serial 0.75   (higher char-major IPC = MLP at work)
